@@ -1,0 +1,29 @@
+import { buildSync } from "esbuild";
+import fs from "node:fs";
+const read = (f) => fs.readFileSync(f);
+let js = buildSync({
+  entryPoints: ["app.js"],
+  bundle: true,
+  minify: true,
+  write: false,
+  target: "es2020",
+}).outputFiles[0].text;
+let html = read("index.template")
+  .toString()
+  .replace(
+    /(hero.jpg|logo.woff2|racing.woff2)/g,
+    (f) =>
+      "data:" +
+      (f.endsWith("jpg") ? "image/jpeg" : "font/woff2") +
+      ";base64," +
+      read(f).toString("base64"),
+  )
+  .replace("/*APP*/", () => js.replace(/<\/script/gi, "<\\/script"));
+html = html.replace(
+  "</body>",
+  () =>
+    "<template>" +
+    read("THIRD_PARTY.txt").toString().replaceAll("<", "&lt;") +
+    "</template></body>",
+);
+fs.writeFileSync("index.html", html);

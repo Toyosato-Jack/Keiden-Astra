@@ -1,0 +1,1016 @@
+import * as T from "three";
+import { fleet } from "./fleet.js";
+import { lightProbe } from "./studio.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import {
+  laneAt,
+  A,
+  length,
+  straight,
+  stops,
+  stations,
+  tunnels,
+  inside,
+  frame,
+  frames,
+  colors,
+} from "./engine.js";
+const V = (...a) => new T.Vector3(...a),
+  pi = Math.PI;
+export function world(canvas, P, S) {
+  const { c, w } = P,
+    L = length(c),
+    H = straight(c),
+    R = (L / 2 - H) / pi,
+    wet = w >= 2,
+    night = c === 0,
+    scene = new T.Scene(),
+    cam = new T.PerspectiveCamera(56, 1, 0.16, 1050);
+  const gl = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+  });
+  gl.toneMapping = T.ACESFilmicToneMapping;
+  gl.toneMappingExposure = night ? 0.86 : 1.01;
+  gl.shadowMap.enabled = true;
+  gl.shadowMap.type = T.PCFSoftShadowMap;
+  const env = lightProbe(gl, night, w);
+  scene.environment = env.texture;
+  scene.environmentIntensity = night ? 0.33 : 0.67;
+  let sky = night ? ["#0b2662", "#8c87ae"] : ["#4e9aeb", "#e0f5ff"];
+  if (w)
+    sky = [
+      ["", "​"],
+      ["#798ba0", "#e2e4e4"],
+      ["#506983", "#b7c8d9"],
+      ["#263648", "#90a2b6"],
+    ][w];
+  scene.fog = new T.FogExp2(sky[1], [0.0016, 0.0026, 0.0036, 0.005][w]);
+  let dome = new T.Mesh(
+    new T.SphereGeometry(870, 36, 24),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      uniforms: {
+        topC: { value: new T.Color(sky[0]) },
+        low: { value: new T.Color(sky[1]) },
+      },
+      vertexShader:
+        "varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `varying vec3 p;uniform vec3 topC,low;void main(){vec3 dir=normalize(p);gl_FragColor=vec4(mix(low,topC,smoothstep(0.,.48,dir.y))+pow(max(0.,dot(dir,normalize(vec3(.9,.23,.5)))),120.)*2.,1.);
+ #include <colorspace_fragment>
+ }`,
+    }),
+  );
+  scene.add(
+    dome,
+    new T.HemisphereLight(0xdcebff, 0x988274, night ? 0.49 : 1.02),
+  );
+  let sun = new T.DirectionalLight(
+    night ? 0xffb584 : 0xffefd2,
+    w ? 1.1 : night ? 2.2 : 3.1,
+  );
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(
+    ...(matchMedia("(pointer:coarse)").matches ? [1024, 1024] : [2048, 2048]),
+  );
+  Object.assign(sun.shadow.camera, {
+    left: -65,
+    right: 65,
+    top: 65,
+    bottom: -65,
+    near: 1,
+    far: 250,
+  });
+  sun.shadow.normalBias = 0.025;
+  scene.add(sun, sun.target);
+  let scale = 1,
+    period = 0,
+    stamp = 0,
+    nf = 0;
+  let fx = new EffectComposer(
+    gl,
+    new T.WebGLRenderTarget(innerWidth, innerHeight, {
+      type: T.HalfFloatType,
+      samples: matchMedia("(pointer:coarse)").matches
+        ? 0
+        : Math.min(2, gl.capabilities.maxSamples),
+    }),
+  );
+  fx.addPass(new RenderPass(scene, cam));
+  fx.addPass(new UnrealBloomPass(new T.Vector2(512, 256), 0.28, 0.42, 1.06));
+  fx.addPass(new OutputPass());
+  function resize() {
+    let width = innerWidth,
+      height = innerHeight;
+    cam.aspect = width / height;
+    cam.updateProjectionMatrix();
+    let k =
+      Math.min(devicePixelRatio, 1.45, Math.sqrt(1500000 / (width * height))) *
+      scale;
+    gl.setSize(width * k, height * k, false);
+    fx.setSize(width * k, height * k);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+  function path(d, l = 0, y = 0) {
+    d = (((d + H / 2) % L) + L) % L;
+    let side = d >= L / 2 ? -1 : 1;
+    d %= L / 2;
+    let a = Math.max(0, d - H) / R,
+      theta = a + (side < 0 ? pi : 0),
+      rad = R - l * 4.6;
+    let pos = V(
+      side * (d < H ? d - H / 2 : H / 2 + Math.sin(a) * rad),
+      y,
+      -side * rad * Math.cos(a),
+    );
+    return { pos, theta, turn: d >= H };
+  }
+  let box = new T.BoxGeometry(),
+    ball = new T.SphereGeometry(0.5, 10, 7),
+    wheel = new T.CylinderGeometry(0.5, 0.5, 1, 16).rotateX(pi / 2),
+    pole = new T.CylinderGeometry(0.5, 0.5, 1, 8);
+  function tex(width, height, draw) {
+    let b = document.createElement("canvas");
+    b.width = width;
+    b.height = height;
+    draw(b.getContext("2d"));
+    let t = new T.CanvasTexture(b);
+    t.colorSpace = T.SRGBColorSpace;
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.anisotropy = 4;
+    return t;
+  }
+  let land = tex(1024, 1024, (g) => {
+    g.fillStyle = ["#212934", "#66795a", "#384f33", "#94a653"][c];
+    g.fillRect(0, 0, 1024, 1024);
+    for (let j = 0; j < 16; j++)
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = (
+          c === 0
+            ? ["#34373d", "#2c3843", "#282e38"]
+            : c === 1
+              ? ["#697552", "#546b49", "#858471"]
+              : c === 2
+                ? ["#304f33", "#4c5a34", "#456441"]
+                : ["#b2a44f", "#acb965", "#849b52", "#5b823d"]
+        )[(Math.random() * (c === 3 ? 4 : 3)) | 0];
+        g.fillRect(i * 64 + 1, j * 64 + 1, 62, 62);
+      }
+    for (let i = 0; i < 150000; i++) {
+      g.fillStyle = Math.random() < 0.5 ? "#ffffff12" : "#00000028";
+      g.fillRect(Math.random() * 1024, Math.random() * 1024, 1, 2);
+    }
+  });
+  land.repeat.set(4, 4);
+  let metal = tex(128, 128, (g) => {
+    for (let i = 0; i < 128; i++) {
+      let a = 210 + Math.random() * 45;
+      g.fillStyle = "rgb(" + a + "," + a + "," + a + ")";
+      g.fillRect(0, i, 128, 1);
+    }
+  });
+  let city = tex(768, 1536, (g) => {
+    let sky = g.createLinearGradient(0, 0, 0, 1536);
+    sky.addColorStop(0, "#375377");
+    sky.addColorStop(0.61, "#17253a");
+    sky.addColorStop(1, "#0d1321");
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 768, 1536);
+    for (let j = 0; j < 32; j++) {
+      let y = j * 48,
+        bright = Math.random() < 0.24;
+      g.fillStyle = "#07111c";
+      g.fillRect(0, y, 768, 9);
+      g.fillStyle = "#64758b";
+      g.fillRect(0, y + 9, 768, 2);
+      for (let i = 0; i < 16; i++) {
+        let x = i * 48;
+        if (Math.random() < (bright ? 0.61 : 0.117)) {
+          g.fillStyle = ["#ffd58a", "#abd4fa", "#ffe2b6", "#e2efff"][
+            (Math.random() * 4) | 0
+          ];
+          g.fillRect(x + 3, y + 12, 44, 34);
+          g.fillStyle = "#06132777";
+          g.fillRect(x + 3, y + 22, 44, 24);
+          g.fillStyle = "#091833b3";
+          g.fillRect(x + 7, y + 32, 9 + Math.random() * 14, 14);
+          for (let k = 0; k < 6; k++) g.fillRect(x + 2, y + 13 + k * 4, 45, 1);
+        } else {
+          g.fillStyle = "rgba(0,6,18," + Math.random() * 0.37 + ")";
+          g.fillRect(x, y + 10, 45, 37);
+        }
+        g.fillStyle = "#080f19";
+        g.fillRect(x, y, 3, 48);
+        g.fillStyle = "#59687d";
+        g.fillRect(x + 3, y, 1, 48);
+      }
+    }
+  });
+  let rock = tex(512, 512, (g) => {
+    g.fillStyle = "#2c2e33";
+    g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 24000; i++) {
+      let x = Math.random() * 512,
+        y = Math.random() * 512,
+        a = 39 + Math.random() * 79,
+        h = 2 + Math.random() * 6;
+      g.save();
+      g.translate(x, y);
+      g.rotate(Math.random() * 6.28);
+      g.fillStyle = "rgb(" + a + "," + a * 0.93 + "," + a * 0.9 + ")";
+      g.beginPath();
+      g.moveTo(0, -2);
+      g.lineTo(h, 1);
+      g.lineTo(h * 0.89, h * 0.61);
+      g.lineTo(h * 0.34, h * 0.83);
+      g.lineTo(-2, 2);
+      g.fill();
+      g.fillStyle = "#ffffff2a";
+      g.fillRect(0, 0, h * 0.76, 1);
+      g.restore();
+    }
+  });
+  const std = (m = 0, r = 0.75, o = {}) =>
+    new T.MeshStandardMaterial({ metalness: m, roughness: r, ...o });
+  let mats = {
+    land: std(0.07, wet ? 0.24 : 0.98, { map: land }),
+    base: std(),
+    metal: std(0.58, 0.27, { map: metal }),
+    glass: std(0.75, 0.09, { envMapIntensity: 1.45 }),
+    rail: std(0.85, wet ? 0.12 : 0.32),
+    stone: std(0.12, wet ? 0.31 : 0.94, {
+      map: rock,
+      bumpMap: rock,
+      bumpScale: 0.009,
+    }),
+    lit: new T.MeshBasicMaterial({ color: new T.Color(5, 5, 5) }),
+    city: std(0.4, 0.32, {
+      map: city,
+      emissiveMap: city,
+      emissive: night ? 0xb3bce8 : 0x222222,
+    }),
+    people: std(),
+    signal: new T.MeshBasicMaterial({ color: new T.Color(4, 4, 4) }),
+  };
+  // Micro relief on the ballast and a clustered foliage surface for roadside trees.
+  const foliage = tex(256, 256, (g) => {
+    g.fillStyle = "#7d857e";
+    g.fillRect(0, 0, 256, 256);
+    for (let n = 0; n < 7200; n++) {
+      let h = Math.floor(122 + Math.random() * 133);
+      g.fillStyle = "rgb(" + h + "," + h + "," + h + ")";
+      g.beginPath();
+      g.ellipse(
+        Math.random() * 256,
+        Math.random() * 256,
+        2 + Math.random() * 5,
+        2 + Math.random() * 2,
+        Math.random() * Math.PI,
+        0,
+        Math.PI * 2,
+      );
+      g.fill();
+    }
+  });
+  mats.foliage = std(0.02, 0.92, {
+    map: foliage,
+    bumpMap: foliage,
+    bumpScale: 0.027,
+  });
+  const crown = new T.IcosahedronGeometry(0.5, 2);
+  const xyz = crown.attributes.position;
+  for (let i = 0; i < xyz.count; i++) {
+    let x = xyz.getX(i),
+      y = xyz.getY(i),
+      z = xyz.getZ(i);
+    let f =
+      0.94 +
+      0.12 * Math.sin(14 * x + 19 * y) * Math.cos(z * 22) +
+      0.07 * Math.cos(x * 16 - z * 13 + y * 9);
+    xyz.setXYZ(i, x * f, y * f, z * f);
+  }
+  crown.computeVertexNormals();
+  let shade = tex(128, 64, (g) => {
+    g.scale(2, 1);
+    let h = g.createRadialGradient(32, 32, 12, 32, 32, 32);
+    h.addColorStop(0, "rgba(0,0,0,.94)");
+    h.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = h;
+    g.fillRect(0, 0, 64, 64);
+  });
+  mats.ao = new T.MeshBasicMaterial({
+    map: shade,
+    transparent: true,
+    depthWrite: false,
+  });
+  let flat = new T.PlaneGeometry().rotateX(-pi / 2);
+  let clock = { value: 0 },
+    cheer = { value: 0 };
+  mats.people.onBeforeCompile = (s) => {
+    s.uniforms.clock = clock;
+    s.uniforms.cheer = cheer;
+    s.vertexShader =
+      "uniform float clock,cheer;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `vec3 transformed=position;float phase=instanceMatrix[3].x*.35;transformed.x+=.09*sin(clock*3.+phase);transformed.y+=cheer*max(0.,sin(clock*6.+phase*.06))*.48;if(instanceMatrix[1].y<.76&&instanceMatrix[1].y>.68) {transformed.y+=cheer*.694;transformed.x+=cheer*.11*cos(phase);};`,
+      );
+  };
+  let batches = {},
+    obj = new T.Object3D(),
+    dyn = [],
+    signals = [],
+    sparks = [];
+  function part(parent, p, size, col, mat = "base", geo = box, rot = 0) {
+    let id =
+        mat +
+        "_" +
+        geo.id +
+        (parent
+          ? "d"
+          : mat === "signal"
+            ? "s"
+            : "s" + Math.floor(p[0] / 105) + "_" + Math.floor(p[2] / 105)),
+      b = (batches[id] ??= { mat, geo, items: [] });
+    obj.position.set(...p);
+    obj.scale.set(...size);
+    obj.rotation.set(0, 0, rot);
+    obj.updateMatrix();
+    let item = {
+      parent,
+      m: obj.matrix.clone(),
+      col: new T.Color(col),
+      i: b.items.length,
+      b,
+    };
+    b.items.push(item);
+    return item;
+  }
+  function put(d, l, y, s, col, m, g, angle = 0) {
+    let { pos, theta } = path(d, l, y),
+      it = part(null, pos.toArray(), s, col, m, g);
+    obj.rotation.set(0, -theta - angle, 0);
+    obj.updateMatrix();
+    it.m.copy(obj.matrix);
+    return it;
+  }
+  function label(text, bg, fg) {
+    let map = tex(512, 96, (g) => {
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 512, 96);
+      g.fillStyle = fg;
+      g.font = "bold 55px sans-serif";
+      g.textAlign = "center";
+      g.fillText(text, 256, 69, 490);
+    });
+    mats[text] = new T.MeshBasicMaterial({
+      map,
+      side: T.DoubleSide,
+      color: new T.Color(1.6, 1.6, 1.6),
+    });
+    return text;
+  }
+  const dark = "#222a35",
+    gray = "#8491a1",
+    white = "#f2f7ff";
+  put(0, R / 4.6, -0.83, [1900, 0.6, 1600], white, "land");
+  for (let d = 0; d < L; d += 4) {
+    let seg = (l) => 4 * (path(d, l).turn ? 1 - (l * 4.6) / R : 1) + 0.18;
+    for (let lane = -5.5; lane <= 5.5; lane++) {
+      put(d, lane, -0.39, [seg(lane), 0.39, 4.68], white, "stone");
+      for (let z of [-1, 1])
+        put(
+          d,
+          lane + z * 0.168,
+          -0.024,
+          [seg(lane), 0.094, 0.086],
+          "#c0cad0",
+          "rail",
+        );
+      for (let z of [-1, 1])
+        put(
+          d,
+          lane + z * 0.168,
+          -0.106,
+          [seg(lane), 0.067, 0.17],
+          "#463e3c",
+          "base",
+        );
+      for (let j = -1.5; j <= 1.5; j++)
+        put(d + j, lane, -0.18, [0.301, 0.16, 2.59], "#5c5b58");
+      if (d % 24 === 0) put(d, lane, 5.45, [6 * seg(lane), 0.036, 0.034], dark);
+    }
+    if (d % 24 === 0)
+      for (let z of [-1, 1]) {
+        for (let j = 0; j < 7; j++)
+          put(d, j * z * 0.93, 7.117, [0.112, 0.91, 0.101], gray, "base", box);
+        put(d, 6.15 * z, 1.03, [0.61, 2.46, 0.56], "#6b7177");
+        put(d, 6.15 * z, 5.85, [0.45, 0.64, 0.62], dark);
+        put(d, 6.075 * z, 5.7, [0.52, 0.17, 0.46], "#a5d4ff", "lit");
+      }
+    if (d % 24 === 0) {
+      for (let z of [-1, 1]) put(d, 6.15 * z, 3.7, [0.23, 8.2, 0.23], gray);
+      for (let y of [6.8, 7.45]) put(d, 0, y, [0.18, 0.15, 56.8], gray);
+      for (let l = -6; l <= 6; l++) put(d, l, 6.46, [0.06, 2, 0.065], dark);
+    }
+    if (d % 100 === 0)
+      for (let l of [-6, 6]) {
+        put(d, l, 1.65, [0.14, 4, 0.14], gray);
+        put(d, l, 3.7, [0.29, 1.46, 0.55], dark);
+        signals.push({
+          d,
+          lights: A(3, (i) =>
+            put(
+              d - 0.17,
+              l,
+              4.15 - i * 0.45,
+              [0.16, 0.3, 0.3],
+              white,
+              "signal",
+              ball,
+            ),
+          ),
+        });
+      }
+    if (inside(c, d / L)) {
+      for (let z of [-1, 1]) {
+        put(d, 6.7 * z, 4, [seg(6.7 * z), 10, 3], dark);
+        if (d % 12 === 0) put(d, 6.32 * z, 4, [3, 0.17, 0.2], "#ffb967", "lit");
+      }
+      put(d, 0, 10, [5.5, 3, 62], "#283141");
+      if (d % 16 === 0)
+        for (let l of [-4, 0, 4])
+          put(d, l, 8.4, [3, 0.12, 0.32], "#ffe6bb", "lit");
+    }
+  }
+  for (let [a, b] of tunnels[c])
+    for (let u of [a, b]) {
+      put(u * L, 0, 12, [5, 7, 73], gray);
+      for (let z of [-1, 1]) put(u * L, z * 7, 5, [5, 12, 7], gray);
+    }
+  for (let i = 0; i < 4; i++) {
+    let d = L * stops[i],
+      board = label("快速   " + stations[c][i] + "   ▶", "#060911", "#ffac27"),
+      sign = label(stations[c][i], "#fbfcff", "#10336a");
+    for (let z of [-1, 1]) {
+      for (let j = -42; j <= 42; j += 6) {
+        let len = path(d + j).turn ? 6 * (1 - (z * 32) / R) + 0.2 : 6.15;
+        put(d + j, z * 7, 0.32, [len, 1.6, 8], "#9ca4ab");
+        put(d + j, z * 6.24, 1.16, [len, 0.05, 0.46], "#ffd530");
+        if (Math.abs(j) < 40) put(d + j, z * 7, 6, [len, 0.42, 8], gray);
+      }
+
+      for (let j = -36; j <= 36; j += 9) {
+        put(d + j, z * 7, 3, [0.32, 6, 0.32], gray);
+        put(d + j, z * 6.6, 5.72, [6, 0.09, 0.16], "#fff1c4", "lit");
+      }
+      put(d - 14, z * 6.4, 4.78, [7, 1.22, 0.15], white, board);
+      put(d, z * 6.5, 3.9, [8, 1.5, 0.18], white, sign);
+      put(d + 30, z * 7, 5, [5, 10, 6], gray);
+    }
+    put(d + 30, 0, 9.7, [5, 3, 65], white);
+    put(d + 30, 0, 10, [5.12, 1, 65], "#243856", "glass");
+    for (let l = -5.5; l < 5; l += 1)
+      for (let z of [-1, 1])
+        put(
+          d - 63,
+          l + 0.5 + z * 0.168,
+          0.01,
+          [33, 0.09, 0.1],
+          gray,
+          "rail",
+          box,
+          0.14,
+        );
+  }
+  put(L * 0.04, 0, -0.08, [7, 0.16, 58], "#60656a");
+  for (let z of [-1, 1]) {
+    put(L * 0.04, 6.4 * z, 1.3, [0.18, 3.6, 0.2], "#ffc11b");
+    put(L * 0.04, 6.4 * z, 1, [7, 0.14, 0.12], "#ff5325");
+  }
+  for (let z of [-1, 1]) put(0, z * 6.12, 4, [0.43, 9, 0.55], gray);
+  for (let i = -12; i <= 12; i++)
+    put(0, i * 0.5, 8.4, [0.5, 1, 2.3], i % 2 ? white : dark);
+  put(
+    0,
+    0,
+    10,
+    [0.6, 2.3, 14],
+    white,
+    label("KEIDEN   FINISH", "#101822", "#ffcb33"),
+  );
+  let torso = new T.CylinderGeometry(0.51, 0.38, 1, 7),
+    limb = new T.CylinderGeometry(0.43, 0.53, 1, 6);
+  for (let j = 0; j < 14; j++)
+    put(-35, -6.6 - j * 0.23, j * 0.53, [139, 1.3, 1.16], gray);
+  for (let i = 0; i < 2600; i++) {
+    let row = (i / 170) | 0,
+      l = row < 14 ? -6.6 - row * 0.23 : 6.68 + (row - 14) * 0.33,
+      d =
+        row < 14
+          ? -102 + (i % 170) * 0.79
+          : L * stops[i % 4] + ((i % 43) - 21) * 1.6,
+      y = row < 14 ? row * 0.53 + 0.7 : 1.2;
+    let shirt = [
+      "#ff4960",
+      "#eae8dc",
+      "#0855a9",
+      "#ffc635",
+      "#1f2537",
+      "#6db891",
+    ][(Math.random() * 6) | 0];
+    let skin = ["#d39572", "#e8aa81", "#ae714c", "#ecc6aa"][i % 4],
+      pants = i % 3 ? "#1a2331" : "#545c6b";
+    y -= Math.random() * 0.19;
+    put(d, l, y + 1.11, [0.515, 0.655, 0.341], shirt, "people", torso);
+    put(d, l, y + 1.585, [0.31, 0.374, 0.343], skin, "people", ball);
+    put(
+      d,
+      l + 0.013,
+      y + 1.689,
+      [0.34, 0.25, 0.357],
+      i % 7 ? "#282433" : shirt,
+      "people",
+      ball,
+    );
+    for (let z of [-1, 1]) {
+      put(
+        d + z * 0.104,
+        l,
+        y + 0.44,
+        [0.196, 0.89, 0.212],
+        pants,
+        "people",
+        limb,
+      );
+      put(
+        d + z * 0.292,
+        l,
+        y + 1.019,
+        [0.145, 0.7, 0.164],
+        shirt,
+        "people",
+        limb,
+      );
+    }
+  }
+  for (let d = 0; d < L; d += 12) {
+    for (let z of [-1, 1]) {
+      if (c === 0 || c === 1) {
+        put(d, z * 9.7, -0.43, [16, 0.1, 8], "#343e48");
+        put(d, z * 9.7, -0.36, [5, 0.04, 0.18], "#d6cdb1");
+        if (d % 36 === 0) {
+          put(d, z * 8.78, 2.9, [0.15, 6.9, 0.15], dark);
+          put(d, z * 8.78, 6.34, [0.45, 0.15, 0.46], "#fff5be", "lit");
+        }
+      }
+      if (c === 1 || (c === 3 && d % 36 === 0)) {
+        let l = z * 8.31;
+        put(d, l, 1.86, [0.43, 4.3, 0.43], "#43302a", "base", pole);
+        for (let j = -1; j <= 1; j++)
+          put(
+            d + j * 1.81,
+            l,
+            4.9 - Math.abs(j) * 1.5,
+            [4.9, 4.5, 5.2],
+            c === 1 ? ["#ea92a7", "#ffd3dc", "#f6c6d0"][j + 1] : "#417544",
+            "foliage",
+            crown,
+          );
+        for (let a of [-1, 1]) {
+          const branch = put(
+            d + a * 0.83,
+            l,
+            2.6,
+            [0.202, 2.79, 0.201],
+            "#51413a",
+            "base",
+            pole,
+          );
+          obj.rotation.order = "YXZ";
+          obj.rotation.z = -a * 0.68;
+          obj.updateMatrix();
+          branch.m.copy(obj.matrix);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < (c === 0 ? 780 : 1550); i++) {
+    let d = Math.random() * L,
+      z = i % 2 ? 1 : -1,
+      l = z * (12 + Math.random() * (z === 1 ? 12 : 39)),
+      h = 12 + Math.random() * 119;
+    if (c === 0) {
+      if (Math.abs(l) < 12) continue;
+      let width = 12 + Math.random() * 22;
+      put(d, l, h / 2 - 1, [width, h, 19], white, "city");
+      put(d, l, h - 0.86, [width + 0.17, 0.7, 19.25], dark);
+      put(d, l, h + 1, [width * 0.55, 3.3, 12], gray);
+      if (i % 4 === 0) {
+        put(d, l, h + 6, [0.27, 14, 0.28], gray);
+        put(d, l, h + 13, [0.55, 0.56, 0.55], "#ff282d", "lit", ball);
+      }
+      if (i % 4) continue;
+      put(
+        d,
+        l,
+        h * 0.74,
+        [21, 0.45, 19.3],
+        i % 2 ? "#ff2863" : "#16aaff",
+        "lit",
+      );
+    } else if ((c === 1 && i % 3) || (c === 3 && i % 13 === 0)) {
+      h = i % 7 === 0 ? 26 : 6;
+      put(
+        d,
+        l,
+        h / 2 - 1,
+        [10, h, 8],
+        h > 10 ? white : "#ede1cb",
+        h > 10 ? "city" : "base",
+      );
+      put(d, l, h - 0.5, [12, 2, 10], i % 2 ? "#774533" : "#35475d");
+      for (let j = -1; j <= 1; j++)
+        put(d + j * 2.9, l, 3, [1.8, 1.6, 8.1], "#36516b", "glass");
+      put(d, l, 1.3, [10.1, 2.6, 1.2], "#403934");
+    } else {
+      if (c === 2 && z < 0)
+        put(
+          d,
+          -30 - Math.random() * 72,
+          0,
+          [148, 40 + Math.random() * 260, 146],
+          "#405d4e",
+          "base",
+          ball,
+        );
+      if (c === 3 && i % 4 === 0)
+        put(d, l, -0.51, [47, 0.1, 26], i % 8 ? "#c4bd50" : "#90b4be", "glass");
+      put(d, l, 2, [0.55, 5, 0.55], "#593c29", "base", pole);
+      put(
+        d,
+        l,
+        5,
+        [7, 7, 7],
+        c === 1 ? "#ffbad4" : i % 3 ? "#206343" : "#548038",
+        "foliage",
+        crown,
+      );
+    }
+  }
+  fleet({ S, part, dyn, tex, mats, box, ball, flat, sparks, wet, night });
+  for (let b of Object.values(batches)) {
+    let mesh = (b.mesh = new T.InstancedMesh(
+      b.geo,
+      mats[b.mat],
+      b.items.length,
+    ));
+    scene.add(mesh);
+    if (!b.items[0].parent) {
+      b.range =
+        b.mat === "people"
+          ? 175
+          : b.geo === box && b.mat === "base"
+            ? 350
+            : 650;
+    }
+    mesh.castShadow = b.items[0].parent != null || b.mat === "city";
+    mesh.receiveShadow = b.mat !== "lit";
+    if (b.items[0].parent) mesh.frustumCulled = false;
+    for (let it of b.items) {
+      mesh.setMatrixAt(it.i, it.m);
+      mesh.setColorAt(it.i, it.col);
+    }
+  }
+  for (let b of Object.values(batches))
+    if (b.range) b.mesh.computeBoundingSphere();
+  const staticBatches = Object.values(batches).filter((b) => b.range);
+  const vehicleBounds = new T.Sphere(V(), 10);
+  const nearTrack = new T.Frustum(),
+    vpMatrix = new T.Matrix4();
+  let particles = new T.BufferGeometry(),
+    arr = new Float32Array((wet ? 2400 : 410) * 3);
+  for (let i = 0; i < arr.length; i++) arr[i] = Math.random() * 70 - 35;
+  particles.setAttribute("position", new T.BufferAttribute(arr, 3));
+  let rain = new T.Points(
+    particles,
+    new T.PointsMaterial({
+      color: wet ? 0xcbecff : 0xffb4cd,
+      size: wet ? 0.055 : 0.17,
+      transparent: true,
+      opacity: 0.75,
+    }),
+  );
+  scene.add(rain);
+
+  const clipMesh = new T.InstancedMesh(box, mats.reflect, 4800);
+  for (let i = 0; i < 4800; i++) clipMesh.setColorAt(i, new T.Color(0x574d48));
+  clipMesh.frustumCulled = false;
+  scene.add(clipMesh);
+  let pillar = new T.MeshBasicMaterial({ color: 0x111622 });
+  let dash = new T.Group();
+  cam.add(dash);
+  scene.add(cam);
+  for (let z of [-1, 1]) {
+    let bar = new T.Mesh(box, pillar);
+    bar.scale.set(0.07, 2, 0.06);
+    bar.position.set(0.79 * z, 0, -1.25);
+    bar.rotation.z = z * 0.18;
+    dash.add(bar);
+  }
+  const dashMap = tex(1024, 192, () => {}),
+    dashCtx = dashMap.image.getContext("2d");
+  const gauge = new T.Mesh(
+    new T.PlaneGeometry(1.31, 0.246),
+    new T.MeshBasicMaterial({ map: dashMap, toneMapped: false }),
+  );
+  gauge.position.set(0, -0.46, -0.918);
+  gauge.rotation.x = -0.19;
+  dash.add(gauge);
+  let lastSpeed = -1;
+  function instrument(speed) {
+    if (speed === lastSpeed) return;
+    lastSpeed = speed;
+    let g = dashCtx;
+    g.fillStyle = "#081322";
+    g.fillRect(0, 0, 1024, 192);
+    g.font = "bold 22px monospace";
+    g.fillStyle = "#73adc4";
+    g.fillText("ATS   ●   RUN", 55, 49);
+    g.fillText("KEIDEN    |    MONITOR", 686, 49);
+    g.font = "bold 49px monospace";
+    g.fillStyle = "#d9fbff";
+    g.fillText(String(speed).padStart(3, "0"), 422, 61);
+    g.font = "21px monospace";
+    g.fillText("km/h", 524, 59);
+    for (let i = 0; i < 72; i++) {
+      g.fillStyle =
+        speed > i * 5 ? (i >= 56 ? "#ff9942" : "#44e9d2") : "#21354a";
+      g.fillRect(55 + i * 12.7, 78, 9, 20);
+    }
+    dashMap.needsUpdate = true;
+  }
+  let panel = new T.Mesh(box, new T.MeshBasicMaterial({ color: 0x0d1724 }));
+  panel.scale.set(4, 0.36, 0.45);
+  panel.position.set(0, -0.61, -1.15);
+  dash.add(panel);
+  for (let { car, x } of dyn) car.train = x;
+  for (let { it, x } of sparks) it.spark = x;
+  const mobile = matchMedia("(pointer:coarse)").matches;
+  const dynamic = Object.values(batches).filter((b) => b.items[0].parent);
+  for (let b of dynamic) {
+    b.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    b.mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+    b.mesh.castShadow =
+      !["ao", "led", "warm", "lit"].includes(b.mat) && !mats[b.mat].transparent;
+  }
+  const keyLight = new T.DirectionalLight(0xa2d4ff, 1.05),
+    rim = new T.DirectionalLight(0xffbe84, 0.61);
+  scene.add(keyLight, keyLight.target, rim, rim.target);
+  let lamps = new T.SpotLight(0xffebc8, 170, 49, 0.24, 0.64, 1.36);
+  scene.add(lamps, lamps.target);
+  let mat = new T.Matrix4();
+  function draw(x, mode, inspection = null) {
+    let now = performance.now();
+    if (stamp) period += now - stamp;
+    stamp = now;
+    if (++nf === 45) {
+      if (period > 1200 && scale > 0.63) {
+        scale *= 0.83;
+        resize();
+      } else if (period < 755 && scale < 0.94) {
+        scale = Math.min(1, scale * 1.1);
+        resize();
+      }
+      period = nf = 0;
+    }
+    let t = S.time,
+      u = (x.d / L) % 1,
+      rem = L * 2 - x.d,
+      p = path(x.d, x.lane),
+      tun = inside(c, u);
+    let clips = 0;
+    for (let i = -27; i < 28; i++)
+      for (let lane = -5.5; lane <= 5.5; lane++) {
+        if (Math.abs(lane - x.lane) > 5.5) continue;
+        let d = Math.floor(x.d - (inspection?.center ?? 0)) + i + 0.5;
+        for (let side of [-1, 1])
+          for (let gap of [-0.025, 0.025]) {
+            let pt = path(d, lane + side * 0.168 + gap, -0.068);
+            obj.position.copy(pt.pos);
+            obj.rotation.set(0, -pt.theta, 0);
+            obj.scale.set(0.136, 0.115, 0.108);
+            obj.updateMatrix();
+            clipMesh.setMatrixAt(clips++, obj.matrix);
+          }
+      }
+    clipMesh.count = clips;
+    clipMesh.instanceMatrix.needsUpdate = true;
+    clock.value = t;
+    cheer.value = +S.cars.some((a) => a.d > L * 2 - 140);
+    for (let { x: a, j, car } of dyn) {
+      let d = a.d;
+      for (let n = 0; n <= j; n++) {
+        let step = n === 0 ? 8 : 16.35;
+        let lane = laneAt(a, d - step / 2);
+        let factor = path(d - step / 2, lane).turn ? 1 - (lane * 4.6) / R : 1;
+        let lateral = (laneAt(a, d) - laneAt(a, d - step)) * 4.6;
+        d -= Math.sqrt(step * step - lateral * lateral) / factor;
+      }
+      let pt = path(d, laneAt(a, d)),
+        yaw = Math.atan2((laneAt(a, d + 7) - laneAt(a, d - 7)) * 4.6, 14);
+      car.position.copy(pt.pos);
+      car.rotation.order = "YXZ";
+      car.rotation.set(
+        (pt.turn ? 0.066 : 0) * (j === 2 ? -1 : 1),
+        -pt.theta - yaw + (j === 2 ? pi : 0),
+        0,
+      );
+      car.updateMatrix();
+      car.dist = car.position.distanceTo(p.pos);
+      car.hide = inspection && a !== x;
+    }
+    for (let { d, lights } of signals) {
+      let dist = Math.min(...S.cars.map((a) => (((a.d - d) % L) + L) % L)),
+        active = dist < 48 ? 0 : dist < 115 ? 1 : 2;
+      lights.forEach((it, i) => {
+        it.b.mesh.setColorAt(
+          it.i,
+          new T.Color(
+            active === i ? ["#ff1631", "#ffba00", "#08ff96"][i] : 0x141519,
+          ),
+        );
+        it.b.mesh.instanceColor.needsUpdate = true;
+      });
+    }
+    let m =
+      mode ||
+      (rem < 90
+        ? 7
+        : t < 6
+          ? 1
+          : x.pass > t
+            ? 3
+            : p.turn
+              ? 2
+              : [1, 3, 4, 2][Math.floor(t / 6) % 4]);
+    if (tun && (m === 4 || m === 3)) m = 1;
+    let z = x.lane >= 0 ? -1 : 1,
+      at = (a, b, h) => path(x.d + a, x.lane + b * z, h).pos;
+    let pos = [
+      null,
+      at(12, 1.15, 3.15),
+      at(-64, 1.2, tun ? 5.9 : 11),
+      at(46 - (x.d % 50), 3.9, 5.6),
+      at(-57, 6, 85),
+      at(1, 0, 3.2),
+      at(32, 1.6, 3.7),
+      path(5, -6, 5.6).pos,
+    ][m];
+    let target =
+      m === 5
+        ? at(55, 0, 2.6)
+        : m === 7
+          ? path(0, x.lane, 2).pos
+          : at(m === 2 ? -20 : -4, 0, 1.9);
+    if (inspection) {
+      let { angle, elevation, distance, center } = inspection;
+      let rad = distance * Math.cos(elevation);
+      target = at(-center, 0, inspection.height ?? 2);
+      pos = target
+        .clone()
+        .add(
+          V(
+            rad * Math.cos(angle),
+            distance * Math.sin(elevation),
+            rad * Math.sin(angle),
+          ).applyAxisAngle(V(0, 1, 0), -p.theta),
+        );
+      pos.y = Math.max(0.45, pos.y);
+    } else if (m === 1) {
+      pos = at(
+        cam.aspect < 0.85 ? 13 : 7.7,
+        cam.aspect < 0.85 ? 0.46 : 1.07,
+        2.32,
+      );
+      target = at(-3.7, 0, 1.96);
+    }
+    let fov = inspection
+      ? inspection.center === 24.4 && cam.aspect < 0.69
+        ? 54
+        : 39
+      : m === 1
+        ? 41
+        : 54;
+    if (cam.fov !== fov) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+    keyLight.target.position.copy(target);
+    rim.target.position.copy(target);
+    keyLight.position.copy(pos).add(V(0, 9, 0));
+    rim.position.copy(target).add(V(-12, 6, -15));
+    keyLight.intensity = tun ? 0.47 : night ? 1.34 : 0.82;
+    rim.intensity = tun ? 0.12 : 1.28;
+    dash.visible = m === 5;
+    cam.position.copy(pos);
+    cam.lookAt(target);
+    cam.updateMatrixWorld();
+    dome.position.copy(pos);
+    sun.position.copy(p.pos).add(V(52, 77, 38));
+    sun.target.position.copy(p.pos);
+    sun.intensity = tun ? 0.04 : w ? 1.1 : night ? 1.33 : 2.6;
+    scene.environmentIntensity = tun ? 0.135 : night ? 0.83 : 0.97;
+    rain.visible = (wet || c === 1) && !tun;
+    rain.position.copy(pos);
+    if (rain.visible) {
+      for (let i = 1; i < arr.length; i += 3)
+        arr[i] = 35 - ((i * 1.73 + t * (wet ? 19 : 2)) % 70);
+      particles.attributes.position.needsUpdate = true;
+    }
+    nearTrack.setFromProjectionMatrix(
+      vpMatrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+    );
+    for (let { car } of dyn) {
+      vehicleBounds.center.copy(car.position);
+      car.offCamera =
+        !nearTrack.intersectsSphere(vehicleBounds) && car.dist > 54;
+    }
+    for (let b of dynamic) {
+      let count = 0;
+      for (let it of b.items) {
+        let car = it.parent;
+        if (
+          car.hide ||
+          car.offCamera ||
+          car.dist >
+            (it.level === 2 ? 36 : it.level === 1 ? (mobile ? 65 : 103) : 350)
+        )
+          continue;
+        if (
+          it.spark &&
+          Math.random() > (it.spark.vv > 48 || wet ? 0.12 : 0.002)
+        )
+          continue;
+        mat.multiplyMatrices(car.matrix, it.m);
+        if (it.rod) {
+          let a = car.train.d / 0.683;
+          mat.setPosition(
+            V(
+              0.91 + 0.26 * Math.sin(a),
+              0.68 + 0.26 * Math.cos(a),
+              it.m.elements[14],
+            ).applyMatrix4(car.matrix),
+          );
+        }
+        b.mesh.setMatrixAt(count, mat);
+        b.mesh.setColorAt(count, it.col);
+        count++;
+      }
+      b.mesh.count = count;
+      b.mesh.instanceMatrix.needsUpdate = true;
+      b.mesh.instanceColor.needsUpdate = true;
+    }
+    for (let b of staticBatches) {
+      let bounds = b.mesh.boundingSphere;
+      b.mesh.visible =
+        bounds.distanceToPoint(pos) < b.range &&
+        (b.mesh.castShadow || nearTrack.intersectsSphere(bounds));
+    }
+    fx.render();
+    return S.cars.map((a) =>
+      path(a.d - 6, a.lane).pos.applyMatrix4(cam.matrixWorldInverse),
+    );
+  }
+  return {
+    draw,
+    dispose() {
+      removeEventListener("resize", resize);
+      scene.traverse((o) => {
+        o.geometry?.dispose();
+        o.dispose?.();
+      });
+      Object.values(mats).forEach((m) => {
+        m.map?.dispose();
+        m.roughnessMap?.dispose();
+        m.dispose();
+      });
+      dome.material.dispose();
+      rain.material.dispose();
+      fx.passes.forEach((p) => p.dispose());
+      fx.dispose();
+
+      panel.material.dispose();
+      gauge.material.dispose();
+      dashMap.dispose();
+      pillar.dispose();
+      env.dispose();
+      gl.dispose();
+    },
+  };
+}
