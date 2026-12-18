@@ -17,6 +17,8 @@ import {
   types,
   names,
   simulation,
+  gridSlot,
+  animationState,
   length,
   inside,
 } from "./engine.js";
@@ -45,7 +47,6 @@ let G,
   muted = false,
   selected = 0,
   speed = 1,
-  camera = 0,
   live = false,
   stored = true;
 function block() {
@@ -131,7 +132,7 @@ function paddock() {
   M = market(G);
   app.innerHTML =
     head() +
-    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.pop - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><b>${names[x.id]}</b></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><h3>電券マークシート</h3><div id="sheet"></div><div id="bought"></div></section></div></main>`;
+    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.pop - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><b>${names[x.id]}</b></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${gridSlot(P.seed, x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><h3>電券マークシート</h3><div id="sheet"></div><div id="bought"></div></section></div></main>`;
   sheet();
   $("bought").innerHTML = slips();
 }
@@ -271,9 +272,10 @@ function showFleet(index) {
   if (dlg.open) dlg.close();
   const sim = simulation(P);
   for (let a of sim.cars) {
-    a.d = 113;
+    a.d = 69;
+    a.side = 1;
+    a.markers = [Infinity, Infinity];
     a.lane = 0.5;
-    a.changes = [{ from: 0.5, to: 0.5, at: 0 }];
   }
   const config = {
     center: 3.85,
@@ -395,12 +397,13 @@ const cams = ["オート", "先頭追従", "追走", "中継", "俯瞰", "運転
 function start() {
   live = true;
   speed = 1;
-  selected = camera = 0;
+  selected = 0;
   S = simulation(P);
+  const sceneState = animationState(S);
   canvas.style.display = "block";
   app.innerHTML = `<div class="hud"><div class="board" id="board"></div><div class="metrics" id="metrics"></div><div class="caption" id="caption">まもなく発車</div><div class="controls"><select id="cam">${join(cams, (s, i) => '<option value="' + i + '">' + (i + 1) + " " + s + "</option>")}</select>${[1, 2, 4].map((i) => btn("×" + i, "speed " + i, i === 1 ? "on" : "")).join("")}${btn(muted ? "音×" : "音♪", "mute")}${btn("結果へ", "skip", "primary")}</div></div>`;
   try {
-    W = world(canvas, P, S);
+    W = world(canvas, P, sceneState);
   } catch (e) {
     console.error(e);
     $("caption").textContent = "WebGL2を起動できない。「結果へ」で精算できる。";
@@ -418,7 +421,7 @@ function start() {
     acc += Math.max(0, Math.min(0.5, (now - before) / 1000)) * speed;
     before = now;
     while (acc >= 0.05) {
-      S.tick();
+      sceneState.tick();
       acc -= 0.05;
     }
     let rank = S.rank(),
@@ -427,21 +430,10 @@ function start() {
       D = length(P.c) * 2,
       rem = D - a.d,
       tm = S.time;
-    let loc = W.draw(
-      x,
-      camera === 6
-        ? 5
-        : camera === 5
-          ? 4
-          : camera === 4
-            ? 3
-            : camera === 3
-              ? 2
-              : camera === 2
-                ? 1
-                : 0,
-    );
-    let tunnel = inside(P.c, ((x.d * 2) / D) % 1);
+    // Menu values and the renderer share a zero-based camera index.
+    sceneState.sample(acc / 0.05);
+    const loc = W.draw(sceneState.cars[x.n - 1], +$("cam").value);
+    let tunnel = inside(P.c, ((((x.d * 2) / D) % 1) + 1) % 1);
     audio?.update(S, loc, x, tunnel, rem);
     if (tm - update > 0.2) {
       update = tm;
@@ -534,11 +526,19 @@ document.addEventListener("change", (e) => {
     unit = +e.target.value;
     sheet();
   }
-  if (e.target.id === "cam") camera = +e.target.value;
+  if (e.target.id === "cam") syncCameraHud();
 });
+function syncCameraHud() {
+  const cab = $("cam").selectedIndex === 5;
+  $("caption").style.bottom = cab ? "28%" : "";
+}
 document.addEventListener("keydown", (e) => {
   if (gallery && e.key === "Escape") gallery.close();
-  if (live && /^[1-6]$/.test(e.key)) $("cam").value = camera = +e.key;
+  if (live && !e.altKey && !e.metaKey && !e.ctrlKey && /^[1-6]$/.test(e.key)) {
+    e.preventDefault();
+    $("cam").selectedIndex = Number(e.key) - 1;
+    syncCameraHud();
+  }
 });
 document.addEventListener("click", async (e) => {
   let b = e.target.closest("[data-act]");
@@ -562,7 +562,7 @@ document.addEventListener("click", async (e) => {
       break;
     case "help":
       modal(
-        "<h2>競電の遊び方</h2><p>10編成が2周を走り、毎周1駅に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。数字キー1〜6で視点切替。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は端末に依存。</small>",
+        "<h2>競電の遊び方</h2><p>10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。数字キー1〜6で視点切替。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は端末に依存。</small>",
       );
       break;
     case "close":
@@ -582,7 +582,9 @@ document.addEventListener("click", async (e) => {
           types[x.k] +
           " ／ " +
           x.pop +
-          "番人気</p>" +
+          "番人気 ／ 発車位置 " +
+          (gridSlot(P.seed, x.n).row + 1) +
+          "列目</p>" +
           join(
             [
               "最高速",

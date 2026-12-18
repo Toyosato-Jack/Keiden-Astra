@@ -7,6 +7,9 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import {
   laneAt,
+  tracksAt,
+  offsetAt,
+  turnout,
   A,
   length,
   straight,
@@ -87,7 +90,7 @@ export function world(canvas, P, S) {
   });
   sun.shadow.normalBias = 0.025;
   scene.add(sun, sun.target);
-  let scale = 1,
+  let scale = matchMedia("(pointer:coarse)").matches ? 0.85 : 1,
     period = 0,
     stamp = 0,
     nf = 0;
@@ -101,7 +104,8 @@ export function world(canvas, P, S) {
     }),
   );
   fx.addPass(new RenderPass(scene, cam));
-  fx.addPass(new UnrealBloomPass(new T.Vector2(512, 256), 0.28, 0.42, 1.06));
+  const bloom = new UnrealBloomPass(new T.Vector2(512, 256), 0.28, 0.42, 1.06);
+  fx.addPass(bloom);
   fx.addPass(new OutputPass());
   function resize() {
     let width = innerWidth,
@@ -113,6 +117,7 @@ export function world(canvas, P, S) {
       scale;
     gl.setSize(width * k, height * k, false);
     fx.setSize(width * k, height * k);
+    bloom.setSize(Math.ceil(width * k * 0.55), Math.ceil(height * k * 0.55));
   }
   resize();
   window.addEventListener("resize", resize);
@@ -295,6 +300,7 @@ export function world(canvas, P, S) {
     xyz.setXYZ(i, x * f, y * f, z * f);
   }
   crown.computeVertexNormals();
+  mats.tunnelRoof = mats.base.clone();
   let shade = tex(128, 64, (g) => {
     g.scale(2, 1);
     let h = g.createRadialGradient(32, 32, 12, 32, 32, 32);
@@ -379,47 +385,74 @@ export function world(canvas, P, S) {
     gray = "#8491a1",
     white = "#f2f7ff";
   put(0, R / 4.6, -0.83, [1900, 0.6, 1600], white, "land");
+  // Survey both rails and the contact wire along the same turnout as the train.
+  function trackRun(start, end, side, marker = null) {
+    const lane = (d) =>
+      side * (0.5 + (marker === null ? 0 : offsetAt(d - marker)));
+    for (let a = start; a < end; a += 2) {
+      let b = Math.min(end, a + 2),
+        d = (a + b) * 0.5,
+        l = lane(d),
+        l1 = lane(a),
+        l2 = lane(b);
+      const run = (shift, y, h, w, color, material) => {
+        let p = path(a, l1 + shift, y).pos,
+          q = path(b, l2 + shift, y).pos;
+        let dx = q.x - p.x,
+          dz = q.z - p.z;
+        const it = part(
+          null,
+          p.lerp(q, 0.5).toArray(),
+          [Math.hypot(dx, dz) + 0.014, h, w],
+          color,
+          material,
+        );
+        obj.rotation.set(0, -Math.atan2(dz, dx), 0);
+        obj.updateMatrix();
+        it.m.copy(obj.matrix);
+      };
+      const loop = marker !== null;
+      run(0, loop ? -0.397 : -0.39, 0.39, 4.62, white, "stone");
+      for (let z of [-1, 1]) {
+        run(z * 0.168, loop ? -0.021 : -0.024, 0.094, 0.086, "#c0cad0", "rail");
+        run(z * 0.168, -0.106, 0.067, 0.17, "#463e3c", "base");
+      }
+      for (let j = a + 0.5; j < b; j++)
+        if (!loop || Math.abs(lane(j)) > 0.66)
+          put(
+            j,
+            lane(j),
+            loop ? -0.184 : -0.18,
+            [0.301, 0.16, 2.59],
+            "#5c5b58",
+            "base",
+            box,
+            Math.atan2((l2 - l1) * 4.6, b - a),
+          );
+      run(0, 5.45, 0.034, 0.032, dark, "base");
+    }
+  }
+  for (const side of [-1, 1]) {
+    trackRun(0, L, side);
+    for (const u of stops)
+      trackRun(u * L + turnout.start, u * L + turnout.end, side, u * L);
+  }
   for (let d = 0; d < L; d += 4) {
     let seg = (l) => 4 * (path(d, l).turn ? 1 - (l * 4.6) / R : 1) + 0.18;
-    for (let lane = -5.5; lane <= 5.5; lane++) {
-      put(d, lane, -0.39, [seg(lane), 0.39, 4.68], white, "stone");
-      for (let z of [-1, 1])
-        put(
-          d,
-          lane + z * 0.168,
-          -0.024,
-          [seg(lane), 0.094, 0.086],
-          "#c0cad0",
-          "rail",
-        );
-      for (let z of [-1, 1])
-        put(
-          d,
-          lane + z * 0.168,
-          -0.106,
-          [seg(lane), 0.067, 0.17],
-          "#463e3c",
-          "base",
-        );
-      for (let j = -1.5; j <= 1.5; j++)
-        put(d + j, lane, -0.18, [0.301, 0.16, 2.59], "#5c5b58");
-      if (d % 24 === 0) put(d, lane, 5.45, [6 * seg(lane), 0.036, 0.034], dark);
-    }
-    if (d % 24 === 0)
-      for (let z of [-1, 1]) {
-        for (let j = 0; j < 7; j++)
-          put(d, j * z * 0.93, 7.117, [0.112, 0.91, 0.101], gray, "base", box);
-        put(d, 6.15 * z, 1.03, [0.61, 2.46, 0.56], "#6b7177");
-        put(d, 6.15 * z, 5.85, [0.45, 0.64, 0.62], dark);
-        put(d, 6.075 * z, 5.7, [0.52, 0.17, 0.46], "#a5d4ff", "lit");
-      }
+    const station = stops.some((u) => Math.abs(d - u * L + 19) < 130);
+    const edge = station ? 3.76 : 1.48;
     if (d % 24 === 0) {
-      for (let z of [-1, 1]) put(d, 6.15 * z, 3.7, [0.23, 8.2, 0.23], gray);
-      for (let y of [6.8, 7.45]) put(d, 0, y, [0.18, 0.15, 56.8], gray);
-      for (let l = -6; l <= 6; l++) put(d, l, 6.46, [0.06, 2, 0.065], dark);
+      for (let z of [-1, 1]) {
+        put(d, edge * z, 1.03, [0.49, 2.46, 0.47], gray);
+        put(d, edge * z, 3.7, [0.23, 8.2, 0.23], gray);
+        put(d, (edge - 0.08) * z, 5.8, [0.44, 0.17, 0.36], "#a5d4ff", "lit");
+      }
+      for (let y of [6.8, 7.45])
+        put(d, 0, y, [0.18, 0.15, edge * 9.2 + 0.3], gray);
+      for (let l of tracksAt(d, L)) put(d, l, 6.46, [0.06, 2, 0.065], dark);
     }
     if (d % 100 === 0)
-      for (let l of [-6, 6]) {
+      for (let l of [-edge + 0.15, edge - 0.15]) {
         put(d, l, 1.65, [0.14, 4, 0.14], gray);
         put(d, l, 3.7, [0.29, 1.46, 0.55], dark);
         signals.push({
@@ -439,62 +472,50 @@ export function world(canvas, P, S) {
       }
     if (inside(c, d / L)) {
       for (let z of [-1, 1]) {
-        put(d, 6.7 * z, 4, [seg(6.7 * z), 10, 3], dark);
-        if (d % 12 === 0) put(d, 6.32 * z, 4, [3, 0.17, 0.2], "#ffb967", "lit");
+        put(d, 3.06 * z, 4, [seg(3.06 * z), 10, 3], dark);
+        if (d % 12 === 0) put(d, 2.69 * z, 4, [3, 0.17, 0.2], "#ffb967", "lit");
       }
-      put(d, 0, 10, [5.5, 3, 62], "#283141");
+      put(d, 0, 10, [5.5, 3, 29], "#283141", "tunnelRoof");
       if (d % 16 === 0)
-        for (let l of [-4, 0, 4])
+        for (let l of [-1, 1])
           put(d, l, 8.4, [3, 0.12, 0.32], "#ffe6bb", "lit");
     }
   }
   for (let [a, b] of tunnels[c])
     for (let u of [a, b]) {
-      put(u * L, 0, 12, [5, 7, 73], gray);
-      for (let z of [-1, 1]) put(u * L, z * 7, 5, [5, 12, 7], gray);
+      put(u * L, 0, 12, [5, 7, 34], gray, "tunnelRoof");
+      for (let z of [-1, 1]) put(u * L, z * 3.25, 5, [5, 12, 5], gray);
     }
   for (let i = 0; i < 4; i++) {
-    let d = L * stops[i],
+    let d = L * stops[i] - 19,
       board = label("快速   " + stations[c][i] + "   ▶", "#060911", "#ffac27"),
       sign = label(stations[c][i], "#fbfcff", "#10336a");
     for (let z of [-1, 1]) {
       for (let j = -42; j <= 42; j += 6) {
-        let len = path(d + j).turn ? 6 * (1 - (z * 32) / R) + 0.2 : 6.15;
-        put(d + j, z * 7, 0.32, [len, 1.6, 8], "#9ca4ab");
-        put(d + j, z * 6.24, 1.16, [len, 0.05, 0.46], "#ffd530");
-        if (Math.abs(j) < 40) put(d + j, z * 7, 6, [len, 0.42, 8], gray);
+        let len = path(d + j).turn ? 6 * (1 - (z * 12.7) / R) + 0.2 : 6.15;
+        put(d + j, z * 2.76, 0.32, [len, 1.6, 8], "#9ca4ab");
+        put(d + j, z * 1.957, 1.16, [len, 0.05, 0.46], "#ffd530");
+        if (Math.abs(j) < 40) put(d + j, z * 2.76, 6, [len, 0.42, 8], gray);
       }
 
       for (let j = -36; j <= 36; j += 9) {
-        put(d + j, z * 7, 3, [0.32, 6, 0.32], gray);
-        put(d + j, z * 6.6, 5.72, [6, 0.09, 0.16], "#fff1c4", "lit");
+        put(d + j, z * 2.76, 3, [0.32, 6, 0.32], gray);
+        put(d + j, z * 2.29, 5.72, [6, 0.09, 0.16], "#fff1c4", "lit");
       }
-      put(d - 14, z * 6.4, 4.78, [7, 1.22, 0.15], white, board);
-      put(d, z * 6.5, 3.9, [8, 1.5, 0.18], white, sign);
-      put(d + 30, z * 7, 5, [5, 10, 6], gray);
+      put(d - 14, z * 2.25, 4.78, [7, 1.22, 0.15], white, board);
+      put(d, z * 2.32, 3.9, [8, 1.5, 0.18], white, sign);
+      put(d + 30, z * 2.76, 5, [5, 10, 6], gray);
     }
-    put(d + 30, 0, 9.7, [5, 3, 65], white);
-    put(d + 30, 0, 10, [5.12, 1, 65], "#243856", "glass");
-    for (let l = -5.5; l < 5; l += 1)
-      for (let z of [-1, 1])
-        put(
-          d - 63,
-          l + 0.5 + z * 0.168,
-          0.01,
-          [33, 0.09, 0.1],
-          gray,
-          "rail",
-          box,
-          0.14,
-        );
+    put(d + 30, 0, 9.7, [5, 3, 26], white);
+    put(d + 30, 0, 10, [5.12, 1, 26], "#243856", "glass");
   }
-  put(L * 0.04, 0, -0.08, [7, 0.16, 58], "#60656a");
+  put(L * 0.04, 0, -0.08, [7, 0.16, 14], "#60656a");
   for (let z of [-1, 1]) {
-    put(L * 0.04, 6.4 * z, 1.3, [0.18, 3.6, 0.2], "#ffc11b");
-    put(L * 0.04, 6.4 * z, 1, [7, 0.14, 0.12], "#ff5325");
+    put(L * 0.04, 1.39 * z, 1.3, [0.18, 3.6, 0.2], "#ffc11b");
+    put(L * 0.04, 1.39 * z, 1, [7, 0.14, 0.12], "#ff5325");
   }
-  for (let z of [-1, 1]) put(0, z * 6.12, 4, [0.43, 9, 0.55], gray);
-  for (let i = -12; i <= 12; i++)
+  for (let z of [-1, 1]) put(0, z * 1.67, 4, [0.43, 9, 0.55], gray);
+  for (let i = -3; i <= 3; i++)
     put(0, i * 0.5, 8.4, [0.5, 1, 2.3], i % 2 ? white : dark);
   put(
     0,
@@ -507,14 +528,14 @@ export function world(canvas, P, S) {
   let torso = new T.CylinderGeometry(0.51, 0.38, 1, 7),
     limb = new T.CylinderGeometry(0.43, 0.53, 1, 6);
   for (let j = 0; j < 14; j++)
-    put(-35, -6.6 - j * 0.23, j * 0.53, [139, 1.3, 1.16], gray);
+    put(-35, -2.16 - j * 0.23, j * 0.53, [139, 1.3, 1.16], gray);
   for (let i = 0; i < 2600; i++) {
     let row = (i / 170) | 0,
-      l = row < 14 ? -6.6 - row * 0.23 : 6.68 + (row - 14) * 0.33,
+      l = row < 14 ? -2.16 - row * 0.23 : 2.48 + (row - 14) * 0.33,
       d =
         row < 14
           ? -102 + (i % 170) * 0.79
-          : L * stops[i % 4] + ((i % 43) - 21) * 1.6,
+          : L * stops[i % 4] - 19 + ((i % 43) - 21) * 1.6,
       y = row < 14 ? row * 0.53 + 0.7 : 1.2;
     let shirt = [
       "#ff4960",
@@ -562,15 +583,15 @@ export function world(canvas, P, S) {
   for (let d = 0; d < L; d += 12) {
     for (let z of [-1, 1]) {
       if (c === 0 || c === 1) {
-        put(d, z * 9.7, -0.43, [16, 0.1, 8], "#343e48");
-        put(d, z * 9.7, -0.36, [5, 0.04, 0.18], "#d6cdb1");
+        put(d, z * 6.8, -0.43, [16, 0.1, 8], "#343e48");
+        put(d, z * 6.8, -0.36, [5, 0.04, 0.18], "#d6cdb1");
         if (d % 36 === 0) {
-          put(d, z * 8.78, 2.9, [0.15, 6.9, 0.15], dark);
-          put(d, z * 8.78, 6.34, [0.45, 0.15, 0.46], "#fff5be", "lit");
+          put(d, z * 5.89, 2.9, [0.15, 6.9, 0.15], dark);
+          put(d, z * 5.89, 6.34, [0.45, 0.15, 0.46], "#fff5be", "lit");
         }
       }
       if (c === 1 || (c === 3 && d % 36 === 0)) {
-        let l = z * 8.31;
+        let l = z * 5.51;
         put(d, l, 1.86, [0.43, 4.3, 0.43], "#43302a", "base", pole);
         for (let j = -1; j <= 1; j++)
           put(
@@ -775,42 +796,46 @@ export function world(canvas, P, S) {
   let lamps = new T.SpotLight(0xffebc8, 170, 49, 0.24, 0.64, 1.36);
   scene.add(lamps, lamps.target);
   let mat = new T.Matrix4();
+  let lastClipOrigin;
   function draw(x, mode, inspection = null) {
     let now = performance.now();
     if (stamp) period += now - stamp;
     stamp = now;
     if (++nf === 45) {
-      if (period > 1200 && scale > 0.63) {
+      if (period > 898 && scale > 0.59) {
         scale *= 0.83;
         resize();
-      } else if (period < 755 && scale < 0.94) {
+      } else if (period < 776 && scale < 0.94) {
         scale = Math.min(1, scale * 1.1);
         resize();
       }
       period = nf = 0;
     }
     let t = S.time,
-      u = (x.d / L) % 1,
+      u = (((x.d / L) % 1) + 1) % 1,
       rem = L * 2 - x.d,
       p = path(x.d, x.lane),
       tun = inside(c, u);
-    let clips = 0;
-    for (let i = -27; i < 28; i++)
-      for (let lane = -5.5; lane <= 5.5; lane++) {
-        if (Math.abs(lane - x.lane) > 5.5) continue;
-        let d = Math.floor(x.d - (inspection?.center ?? 0)) + i + 0.5;
-        for (let side of [-1, 1])
-          for (let gap of [-0.025, 0.025]) {
-            let pt = path(d, lane + side * 0.168 + gap, -0.068);
-            obj.position.copy(pt.pos);
-            obj.rotation.set(0, -pt.theta, 0);
-            obj.scale.set(0.136, 0.115, 0.108);
-            obj.updateMatrix();
-            clipMesh.setMatrixAt(clips++, obj.matrix);
-          }
-      }
-    clipMesh.count = clips;
-    clipMesh.instanceMatrix.needsUpdate = true;
+    const clipOrigin = Math.floor(x.d - (inspection?.center ?? 0));
+    if (clipOrigin !== lastClipOrigin) {
+      lastClipOrigin = clipOrigin;
+      let clips = 0;
+      for (let i = -27; i < 28; i++)
+        for (const lane of tracksAt(clipOrigin + i + 0.5, L)) {
+          let d = clipOrigin + i + 0.5;
+          for (let side of [-1, 1])
+            for (let gap of [-0.025, 0.025]) {
+              let pt = path(d, lane + side * 0.168 + gap, -0.068);
+              obj.position.copy(pt.pos);
+              obj.rotation.set(0, -pt.theta, 0);
+              obj.scale.set(0.136, 0.115, 0.108);
+              obj.updateMatrix();
+              clipMesh.setMatrixAt(clips++, obj.matrix);
+            }
+        }
+      clipMesh.count = clips;
+      clipMesh.instanceMatrix.needsUpdate = true;
+    }
     clock.value = t;
     cheer.value = +S.cars.some((a) => a.d > L * 2 - 140);
     for (let { x: a, j, car } of dyn) {
@@ -833,7 +858,8 @@ export function world(canvas, P, S) {
       );
       car.updateMatrix();
       car.dist = car.position.distanceTo(p.pos);
-      car.hide = inspection && a !== x;
+      car.hide =
+        (inspection && a !== x) || (a.end && a.d > 2 * L + 130 && a !== x);
     }
     for (let { d, lights } of signals) {
       let dist = Math.min(...S.cars.map((a) => (((a.d - d) % L) + L) % L)),
@@ -859,25 +885,27 @@ export function world(canvas, P, S) {
             : p.turn
               ? 2
               : [1, 3, 4, 2][Math.floor(t / 6) % 4]);
-    if (tun && (m === 4 || m === 3)) m = 1;
+    if (!mode && tun && (m === 4 || m === 3)) m = 1;
+    // A cutaway keeps the train visible from overhead throughout the tunnel.
+    mats.tunnelRoof.visible = m !== 4;
     let z = x.lane >= 0 ? -1 : 1,
       at = (a, b, h) => path(x.d + a, x.lane + b * z, h).pos;
     let pos = [
       null,
       at(12, 1.15, 3.15),
       at(-64, 1.2, tun ? 5.9 : 11),
-      at(46 - (x.d % 50), 3.9, 5.6),
-      at(-57, 6, 85),
+      at(46 - (((x.d % 50) + 50) % 50), 2.12, 5.56),
+      at(-55, 1.17, cam.aspect < 0.85 ? 56 : 46),
       at(1, 0, 3.2),
       at(32, 1.6, 3.7),
-      path(5, -6, 5.6).pos,
+      path(5, -1.34, 4.71).pos,
     ][m];
     let target =
       m === 5
-        ? at(55, 0, 2.6)
+        ? path(x.d + 25, laneAt(x, x.d + 25), 2.63).pos
         : m === 7
           ? path(0, x.lane, 2).pos
-          : at(m === 2 ? -20 : -4, 0, 1.9);
+          : at(m === 4 ? -21 : m === 2 ? -20 : -4, 0, 1.9);
     if (inspection) {
       let { angle, elevation, distance, center } = inspection;
       let rad = distance * Math.cos(elevation);
@@ -918,6 +946,19 @@ export function world(canvas, P, S) {
     keyLight.intensity = tun ? 0.47 : night ? 1.34 : 0.82;
     rim.intensity = tun ? 0.12 : 1.28;
     dash.visible = m === 5;
+    if (dash.visible) {
+      instrument(Math.round(x.vv * 3.6));
+      lamps.position.copy(at(0.7, 0, 1.5));
+      lamps.target.position.copy(at(23, 0, 0));
+      lamps.intensity = tun ? 230 : night || wet ? 95 : 15;
+      gauge.scale.x = Math.min(1, cam.aspect / 1.47);
+      gauge.position.y = -0.385;
+      for (const bar of dash.children.slice(0, 2))
+        bar.position.x =
+          Math.sign(bar.position.x) * Math.min(0.81, 0.56 * cam.aspect);
+    } else {
+      lamps.intensity = 0;
+    }
     cam.position.copy(pos);
     cam.lookAt(target);
     cam.updateMatrixWorld();
@@ -981,6 +1022,10 @@ export function world(canvas, P, S) {
       b.mesh.visible =
         bounds.distanceToPoint(pos) < b.range &&
         (b.mesh.castShadow || nearTrack.intersectsSphere(bounds));
+    }
+    if (mobile) {
+      gl.shadowMap.autoUpdate = false;
+      gl.shadowMap.needsUpdate = !!inspection || nf % 2 === 0 || nf === 1;
     }
     fx.render();
     return S.cars.map((a) =>

@@ -203,37 +203,91 @@ export function settle(G, M, order) {
   G.result = { order, pays, paid };
 }
 export const straight = (c) => [300, 510, 460, 710][c];
+// Each station has two through tracks and one platform loop per side.
+// All distances use the stop marker as the local origin.
+export const turnout = { start: -128, open: -84, close: 46, end: 90 };
+export function offsetAt(u) {
+  const { start, open, close, end } = turnout;
+  const t = Math.max(
+    0,
+    Math.min(1, (u - start) / (open - start), (end - u) / (end - close)),
+  );
+  return t * t * (3 - 2 * t);
+}
+export function tracksAt(d, L) {
+  const u = ((d % L) + L) % L;
+  const lanes = [-0.5, 0.5];
+  for (const station of stops) {
+    const off = offsetAt(u - station * L);
+    if (off > 0) return [...lanes, -0.5 - off, 0.5 + off];
+  }
+  return lanes;
+}
+export function gridSlot(seed, n) {
+  const order = A(10, (i) => i + 1),
+    r = rand(seed + 4403);
+  for (let i = 9; i > 0; i--) {
+    let j = Math.floor(r() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const i = order.indexOf(n);
+  return { row: Math.floor(i / 2), side: i % 2 ? 1 : -1 };
+}
+export function laneAt(x, d) {
+  return (
+    x.side * (0.5 + offsetAt(d - x.markers[0]) + offsetAt(d - x.markers[1]))
+  );
+}
+const GAP = 56;
+// While one consist uses a platform loop the other can pass on the main.
+// Guard both switches until the preceding rear car has cleared them.
+function advanceLimit(x, other) {
+  let limit = other.d - GAP;
+  for (let i = 0; i < 2; i++) {
+    if (x.markers[i] === other.markers[i]) continue;
+    for (const marker of [x.markers[i], other.markers[i]]) {
+      const start = marker + turnout.open,
+        end = marker + turnout.close;
+      if (limit >= start && x.d <= end && limit < end) return end;
+    }
+  }
+  return limit;
+}
 export function simulation(P) {
   let { c, w } = P,
     L = length(c),
     r = rand(P.seed + 225),
     grip = [1, 0.99, 0.93, 0.85][w],
     time = 0;
-  let cars = P.trains.map((x) => ({
-    ...x,
-    d: 0,
-    state: "発車待ち",
-    changes: [],
-    lane: x.n - 5.5,
-    target: x.n - 5.5,
-    vv: 0,
-    delay: r() < 0.14 ? 1 + r() * 2 : r() * 0.5,
-    event: r() < 0.17 ? L * (0.4 + r()) : Infinity,
-    lap: 0,
-    luck: 0.94 + r() * 0.12,
-    wait: 0,
-  }));
+  let cars = P.trains.map((x) => {
+    const { row, side } = gridSlot(P.seed, x.n);
+    return {
+      ...x,
+      d: -row * 58,
+      side,
+      row,
+      markers: x.stop.map((idx, lap) => (lap + stops[idx]) * L),
+      state: "発車待ち",
+      lane: side * 0.5,
+      vv: 0,
+      delay: r() < 0.14 ? 1 + r() * 2 : r() * 0.5,
+      event: r() < 0.17 ? L * (0.4 + r()) : Infinity,
+      lap: 0,
+      luck: 0.94 + r() * 0.12,
+      wait: 0,
+    };
+  });
   function tick() {
     time += 0.05;
     let ranked = [...cars].sort((a, b) => b.d - a.d);
     for (let x of ranked) {
       if (x.end) {
-        x.vv = Math.max(0, x.vv - 0.3);
+        x.vv = 100;
         x.d += x.vv * 0.05;
         continue;
       }
-      let u = (x.d / L) % 1,
-        turn = Math.abs((x.d % (L / 2)) - L / 4) < (L / 2 - straight(c)) / 2,
+      let u = (((x.d / L) % 1) + 1) % 1,
+        turn = Math.abs((u % 0.5) * L - L / 4) < (L / 2 - straight(c)) / 2,
         remaining = 2 * L - x.d,
         stop = x.lap < 2 ? (x.lap + stops[x.stop[x.lap]]) * L - x.d : Infinity,
         accel = (2.6 + (x.a - 60) * 0.125) * grip,
@@ -263,67 +317,39 @@ export function simulation(P) {
       }
       max = Math.min(max, Math.sqrt(2 * brake * Math.max(0, stop)));
       if (stop < 90) x.state = "制動";
-      // Reserve a turnout before entering it. The rear car follows the same path.
-      let diff = stop - 79;
-      if (diff < 0 && diff > -4 && x.changeLap !== x.lap) {
-        x.changeLap = x.lap;
-        let next = x.target + (x.n % 2 ? -1 : 1);
+      let clearance = Infinity,
+        leaderSpeed = 0;
+      for (const other of ranked) {
         if (
-          Math.abs(next) <= 5.5 &&
-          cars.every(
-            (y) =>
-              y === x ||
-              Math.abs(y.d - x.d) > 80 ||
-              Math.min(Math.abs(y.lane - next), Math.abs(y.target - next)) >
-                0.95,
-          )
-        ) {
-          x.changes.push({ at: x.d, from: x.lane, to: next });
-          x.target = next;
-        } else if (r() < 0.22) x.red = time + 1.6;
-      }
-      if (time < x.red) {
-        max = 0;
-        x.state = "信号待ち";
-      }
-      let ahead = cars
-        .filter((y) => y !== x && y.d > x.d && Math.abs(y.lane - x.lane) < 0.86)
-        .sort((a, b) => a.d - b.d)[0];
-      if (ahead && ahead.d - x.d < 112 && ahead.vv < x.vv + 3) {
-        let free = [x.target - 1, x.target + 1].find(
-          (l) =>
-            Math.abs(l) <= 5.5 &&
-            cars.every(
-              (y) =>
-                y === x ||
-                Math.abs(y.d - x.d) > 92 ||
-                Math.min(Math.abs(y.lane - l), Math.abs(y.target - l)) > 0.95,
-            ),
-        );
-        if (
-          free !== undefined &&
-          Math.abs(x.target - x.lane) < 0.02 &&
-          stop > 100
-        ) {
-          x.changes.push({ at: x.d, from: x.lane, to: free });
-          x.target = free;
-          x.pass = time + 2;
+          other === x ||
+          other.side !== x.side ||
+          other.d < x.d ||
+          other.d - x.d > 420
+        )
+          continue;
+        if (other.d === x.d && other.n > x.n) continue;
+        const limit = advanceLimit(x, other);
+        if (limit - x.d < clearance) {
+          clearance = Math.max(0, limit - x.d);
+          leaderSpeed = limit > other.d - GAP + 0.001 ? 0 : other.vv;
         }
-        if (ahead.d - x.d < 70) {
-          max = Math.min(
-            max,
-            Math.max(0, ahead.vv + (ahead.d - x.d - 58) * 0.6),
-          );
-          x.state = "信号待ち";
-        }
+        if (other.d - x.d < 54 && other.vv < x.vv) x.pass = time + 1.5;
       }
-      x.lane = laneAt(x, x.d);
+      const safeSpeed = Math.sqrt(leaderSpeed ** 2 + 2 * brake * clearance);
+      if (safeSpeed < max) {
+        max = safeSpeed;
+        x.state = max < 1 ? "信号待ち" : "信号減速";
+      }
       x.vv = Math.max(
         0,
         x.vv + Math.max(-brake * 0.05, Math.min(accel * 0.05, max - x.vv)),
       );
-      let delta = x.vv * 0.05;
-      if (stop <= delta + 0.01) {
+      let delta = Math.min(clearance, x.vv * 0.05);
+      if (delta < 0.05 * x.vv) {
+        x.vv = delta / 0.05;
+        x.state = "信号待ち";
+      }
+      if (stop <= delta + 0.01 && stop <= clearance + 0.000001) {
         x.d += stop;
         x.lap++;
         x.vv = 0;
@@ -332,6 +358,7 @@ export function simulation(P) {
         if (remaining <= delta) x.end = time - 0.05 + remaining / x.vv;
         x.d += delta;
       }
+      x.lane = laneAt(x, x.d);
     }
   }
   return {
@@ -347,11 +374,28 @@ export function simulation(P) {
   };
 }
 
-export function laneAt(x, d) {
-  for (let i = x.changes.length - 1; i >= 0; i--) {
-    let a = x.changes[i];
-    if (d >= a.at)
-      return a.from + (a.to - a.from) * Math.min(1, (d - a.at) / 32);
-  }
-  return x.n - 5.5;
+// Render the fixed simulation one step behind, interpolating on each display refresh.
+export function animationState(sim) {
+  const cars = sim.cars.map((a) => ({ ...a })),
+    prev = sim.cars.map((a) => a.d);
+  return {
+    cars,
+    time: 0,
+    tick() {
+      for (let i = 0; i < cars.length; i++) prev[i] = sim.cars[i].d;
+      sim.tick();
+    },
+    sample(alpha) {
+      this.time = Math.max(0, sim.time - (1 - alpha) * 0.05);
+      for (let i = 0; i < cars.length; i++) {
+        const a = sim.cars[i],
+          b = cars[i];
+        b.d = prev[i] + (a.d - prev[i]) * alpha;
+        b.lane = laneAt(b, b.d);
+        b.vv = a.vv;
+        b.pass = a.pass;
+        b.end = a.end;
+      }
+    },
+  };
 }
