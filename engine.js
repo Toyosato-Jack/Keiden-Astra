@@ -162,32 +162,78 @@ export function odds(G, M, t, k, win) {
   } else pool /= div;
   return Math.max(1, Math.floor((pool * 10) / n) / 10);
 }
-export function settle(G, M, order) {
+export function winningKeys(order, winners) {
   let ns = order.map((x) => x.n),
     top = ns.slice(0, 3),
     pair = top.slice(0, 2);
-  G.winners.push(ns[0]);
-  order.forEach((x, i) => (G.history[x.id] = i + 1));
+
   let sets = [
-      [ns[0]],
-      top,
-      pair.map(frame),
-      pair,
-      top,
-      pair,
-      top,
-      top,
-      G.winners,
-    ],
-    paid = 0;
-  let pays = sets.map((ns, t) => {
+    [ns[0]],
+    top,
+    pair.map(frame),
+    pair,
+    top,
+    pair,
+    top,
+    top,
+    winners,
+  ];
+  return sets.map((ns, t) =>
+    t === 4 ? combos(t, [top, top]) : t === 1 ? top.map(String) : [key(t, ns)],
+  );
+}
+export function rankPopularity(P, M) {
+  const byRating = [...P.trains].sort((a, b) => b.rating - a.rating);
+  byRating.forEach((x, i) => (x.mark = i + 1));
+  const votes = M[0].v;
+  byRating
+    .sort((a, b) => (votes[b.n] || 0) - (votes[a.n] || 0))
+    .forEach((x, i) => (x.pop = i + 1));
+}
+export function resultAlerts({ order, pays }) {
+  const reasons = order
+    .slice(0, 3)
+    .flatMap((x, i) =>
+      x.pop >= 6 ? [i + 1 + "着 " + x.n + "番（単勝" + x.pop + "番人気）"] : [],
+    );
+  for (const [t, amount] of [
+    [7, 1000000],
+    [8, 100000000],
+  ]) {
+    const win = pays[t]?.[0];
+    if (win?.votes && win.price >= amount)
+      reasons.push(tickets[t] + " " + win.price.toLocaleString("ja-JP") + "円");
+  }
+  return reasons;
+}
+export function purchased(G, rank = null) {
+  const leaders = rank ? [...G.winners, rank[0].n] : G.winners;
+  const prefix = leaders.join("-") + (leaders.length < 5 ? "-" : "");
+  const current = rank ? winningKeys(rank, leaders) : null;
+  return [...G.bets, ...G.top]
+    .flatMap(({ keys, t, unit }) =>
+      keys.map((k) => {
+        const ongoing = t === 8 && leaders.length < 5;
+        const price = rank
+          ? 0
+          : G.result.pays[t].find((w) => w.k === k)?.price || 0;
+        const hit =
+          t === 8
+            ? k.startsWith(prefix)
+            : rank
+              ? current[t].includes(k)
+              : price > 0;
+        return { t, k, unit, hit, ongoing, amount: price * unit };
+      }),
+    )
+    .sort((a, b) => b.hit - a.hit || b.amount - a.amount);
+}
+export function settle(G, M, order) {
+  G.winners.push(order[0].n);
+  order.forEach((x, i) => (G.history[x.id] = i + 1));
+  let paid = 0;
+  let pays = winningKeys(order, G.winners).map((wins, t) => {
     if (t === 8 && G.i !== 4) return [];
-    let wins =
-      t === 4
-        ? combos(t, [top, top])
-        : t === 1
-          ? top.map(String)
-          : [key(t, ns)];
     return wins.map((k) => {
       let price = Math.round(100 * odds(G, M, t, k, wins)),
         units = (t === 8 ? G.top : G.bets).reduce(

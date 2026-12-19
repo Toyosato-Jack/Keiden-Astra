@@ -17,6 +17,9 @@ import {
   types,
   names,
   simulation,
+  rankPopularity,
+  purchased,
+  resultAlerts,
   gridSlot,
   animationState,
   length,
@@ -130,9 +133,10 @@ function num(n, fr = false) {
 function paddock() {
   P = G.list[G.i];
   M = market(G);
+  rankPopularity(P, M);
   app.innerHTML =
     head() +
-    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.pop - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><b>${names[x.id]}</b></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${gridSlot(P.seed, x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><h3>電券マークシート</h3><div id="sheet"></div><div id="bought"></div></section></div></main>`;
+    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><b>${names[x.id]}</b></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${gridSlot(P.seed, x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><h3>電券マークシート</h3><div id="sheet"></div><div id="bought"></div></section></div></main>`;
   sheet();
   $("bought").innerHTML = slips();
 }
@@ -202,10 +206,115 @@ function detail(t, ks) {
       (ks.length > 1000 ? "先頭1,000点を表示" : ""),
   );
 }
+const look = { yaw: 0, pitch: 0 };
+let drag = null;
+function centerView() {
+  look.yaw = look.pitch = 0;
+  drag = null;
+  if ($("centerView")) $("centerView").textContent = "ドラッグで見回す";
+}
+canvas.addEventListener("pointerdown", (e) => {
+  if (!live || !e.isPrimary || e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    yaw: look.yaw,
+    pitch: look.pitch,
+  };
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!live || drag?.id !== e.pointerId) return;
+  const scale = Math.PI / Math.min(innerWidth, innerHeight);
+  look.yaw = drag.yaw + (e.clientX - drag.x) * scale;
+  look.pitch = Math.max(
+    -2.8,
+    Math.min(2.8, drag.pitch + (e.clientY - drag.y) * scale),
+  );
+  $("centerView").textContent = "↺ 向きを戻す";
+});
+canvas.addEventListener("lostpointercapture", () => (drag = null));
+function liveSlips(rank) {
+  const box = $("liveSlips");
+  if (!box) return;
+  const stamp = rank
+    .slice(0, 3)
+    .map((x) => x.n)
+    .join("-");
+  if (box.dataset.rank === stamp) return;
+  box.dataset.rank = stamp;
+  const list = purchased(G, rank),
+    hits = list.filter((x) => x.hit).length;
+  box.innerHTML =
+    "<summary>電券 " +
+    list.length +
+    '点　<span class="' +
+    (hits ? "gold" : "") +
+    '">圏内 ' +
+    hits +
+    '点</span></summary><div class="betList">' +
+    join(
+      list,
+      (x) =>
+        '<div class="' +
+        (x.hit ? "hot" : "") +
+        '">' +
+        (x.hit ? "◆ " : "") +
+        tickets[x.t] +
+        " " +
+        x.k +
+        (x.ongoing ? " (" + (G.i + 1) + "/5)" : "") +
+        "</div>",
+    ) +
+    "</div>";
+}
+function report() {
+  const list = purchased(G),
+    alerts = resultAlerts(G.result);
+  return (
+    (alerts.length
+      ? '<div class="surprise"><b>波乱！</b> ' +
+        alerts.join("　／　") +
+        "</div>"
+      : "") +
+    '<section class="panel pad receipt"><div class="between"><b>購入電券　' +
+    list.length +
+    '点</b><strong class="gold">払戻 ' +
+    yen(G.result.paid) +
+    "</strong></div>" +
+    (list.length
+      ? '<div class="receiptRows">' +
+        join(
+          list,
+          (x) =>
+            '<div class="receiptLine ' +
+            (x.hit ? "hot" : "") +
+            '"><b>' +
+            tickets[x.t] +
+            " " +
+            x.k +
+            "</b><small>購入 " +
+            yen(x.unit * 100) +
+            "</small><strong>" +
+            (x.hit
+              ? x.ongoing
+                ? "継続 " + (G.i + 1) + "/5"
+                : "的中 " + yen(x.amount)
+              : "不的中") +
+            "</strong></div>",
+        ) +
+        "</div>"
+      : "<small>今回は観戦のみ</small>") +
+    "</section>"
+  );
+}
+
 function results() {
   let { order, pays, paid } = G.result;
   app.innerHTML =
     head() +
+    report() +
     `<div class="grid"><section class="panel pad"><h2 class="gold">優勝　${num(order[0].n)} ${names[order[0].id]}</h2><table>${join(order, (x, i) => `<tr><td>${i + 1}着</td><td>${num(x.n)}</td><td class="left">${names[x.id]}</td><td>${x.end.toFixed(2)}秒</td><td>${x.pop}人気</td></tr>`)}</table><div class="actions">${btn("結果をシェア", "share")}${btn("タイトル", "home")}</div></section><section class="panel pad"><h2>払戻　<span class="gold">${yen(paid)}</span></h2><small>100円あたりの配当 ／ 的中した口数</small>${join(pays, (list, i) => join(list, (x) => `<div class="between slip ${x.units ? "gold" : ""}"><b>${tickets[i]}</b>${x.k}<span>${x.votes ? yen(x.price) : "的中なし"} ${x.units ? "× " + x.units : ""}</span></div>`))}<p>TOP5　${G.winners.join(" → ")}　繰越 ${yen(G.carry)}</p>${G.money < 100 && !pending() ? "<h2>ゲームオーバー</h2>" + btn("新しい資金で再スタート", "restart", "primary full") : btn("次のレースへ ▸", "next", "primary full")}</section></div></main>`;
 }
 function pending() {
@@ -393,15 +502,24 @@ function showFleet(index) {
   choose(index);
 }
 
-const cams = ["オート", "先頭追従", "追走", "中継", "俯瞰", "運転席"];
+const cams = [
+  "オート",
+  "先頭追従",
+  "追走",
+  "中継",
+  "俯瞰",
+  "運転席",
+  "ゴール観客席",
+];
 function start() {
   live = true;
+  centerView();
   speed = 1;
   selected = 0;
   S = simulation(P);
   const sceneState = animationState(S);
   canvas.style.display = "block";
-  app.innerHTML = `<div class="hud"><div class="board" id="board"></div><div class="metrics" id="metrics"></div><div class="caption" id="caption">まもなく発車</div><div class="controls"><select id="cam">${join(cams, (s, i) => '<option value="' + i + '">' + (i + 1) + " " + s + "</option>")}</select>${[1, 2, 4].map((i) => btn("×" + i, "speed " + i, i === 1 ? "on" : "")).join("")}${btn(muted ? "音×" : "音♪", "mute")}${btn("結果へ", "skip", "primary")}</div></div>`;
+  app.innerHTML = `<div class="hud"><div class="board" id="board"></div><aside class="raceRight"><div class="metrics" id="metrics"></div><button id="centerView" data-act="center">ドラッグで見回す</button>${G.bets.length || G.top.length ? '<details id="liveSlips" open></details>' : ""}</aside><div class="caption" id="caption">まもなく発車</div><div class="controls"><select id="cam">${join(cams, (s, i) => '<option value="' + i + '">' + (i + 1) + " " + s + "</option>")}</select>${[1, 2, 4].map((i) => btn("×" + i, "speed " + i, i === 1 ? "on" : "")).join("")}${btn(muted ? "音×" : "音♪", "mute")}${btn("結果へ", "skip", "primary")}</div></div>`;
   try {
     W = world(canvas, P, sceneState);
   } catch (e) {
@@ -432,11 +550,12 @@ function start() {
       tm = S.time;
     // Menu values and the renderer share a zero-based camera index.
     sceneState.sample(acc / 0.05);
-    const loc = W.draw(sceneState.cars[x.n - 1], +$("cam").value);
+    const loc = W.draw(sceneState.cars[x.n - 1], +$("cam").value, null, look);
     let tunnel = inside(P.c, ((((x.d * 2) / D) % 1) + 1) % 1);
     audio?.update(S, loc, x, tunnel, rem);
     if (tm - update > 0.2) {
       update = tm;
+      liveSlips(rank);
       $("board").innerHTML =
         "<div><b>" +
         G.r +
@@ -516,7 +635,7 @@ function finish() {
   save();
   W?.dispose();
   W = null;
-  audio?.end();
+  audio?.end(resultAlerts(G.result).length);
   canvas.style.display = "none";
   scrollTo(0, 0);
   results();
@@ -529,12 +648,13 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "cam") syncCameraHud();
 });
 function syncCameraHud() {
+  centerView();
   const cab = $("cam").selectedIndex === 5;
   $("caption").style.bottom = cab ? "28%" : "";
 }
 document.addEventListener("keydown", (e) => {
   if (gallery && e.key === "Escape") gallery.close();
-  if (live && !e.altKey && !e.metaKey && !e.ctrlKey && /^[1-6]$/.test(e.key)) {
+  if (live && !e.altKey && !e.metaKey && !e.ctrlKey && /^[1-7]$/.test(e.key)) {
     e.preventDefault();
     $("cam").selectedIndex = Number(e.key) - 1;
     syncCameraHud();
@@ -551,6 +671,9 @@ document.addEventListener("click", async (e) => {
       audio = sound();
     } catch {}
   switch (cmd) {
+    case "center":
+      centerView();
+      break;
     case "home":
       home();
       break;
@@ -562,7 +685,7 @@ document.addEventListener("click", async (e) => {
       break;
     case "help":
       modal(
-        "<h2>競電の遊び方</h2><p>10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。数字キー1〜6で視点切替。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は端末に依存。</small>",
+        "<h2>競電の遊び方</h2><p>10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は端末に依存。</small>",
       );
       break;
     case "close":

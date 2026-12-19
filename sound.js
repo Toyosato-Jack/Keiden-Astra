@@ -41,6 +41,46 @@ export function sound() {
       note(f * 1.5, 0.45, 0.07, i * 0.17);
     });
   }
+  // Each wave uses different pitches, vowel resonances and stereo positions.
+  function stands(count) {
+    if (!count || silent) return;
+    const waves = Math.min(4, count + 1);
+    for (let i = 0; i < waves * 18; i++) {
+      const at =
+          c.currentTime +
+          0.08 +
+          Math.floor(i / 18) * 0.64 +
+          Math.random() * 0.44,
+        dur = 0.82 + Math.random() * 1.25,
+        base = 260 + Math.random() * 405,
+        voice = c.createOscillator(),
+        gain = c.createGain(),
+        vowel = c.createBiquadFilter(),
+        pan = c.createStereoPanner();
+      voice.type = "sawtooth";
+      voice.frequency.setValueAtTime(base * 0.83, at);
+      voice.frequency.exponentialRampToValueAtTime(base * 1.63, at + 0.19);
+      voice.frequency.exponentialRampToValueAtTime(base * 0.78, at + dur);
+      vowel.type = "bandpass";
+      vowel.frequency.value = 820 + Math.random() * 730;
+      vowel.Q.value = 2;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(
+        0.055 + Math.random() * 0.034,
+        at + 0.13,
+      );
+      gain.gain.linearRampToValueAtTime(0.036, at + dur * 0.63);
+      gain.gain.linearRampToValueAtTime(0, at + dur);
+      pan.pan.value = Math.random() * 1.9 - 0.95;
+      voice.connect(vowel);
+      vowel.connect(gain);
+      gain.connect(pan);
+      pan.connect(master);
+      voice.start(at);
+      voice.stop(at + dur);
+    }
+    note(0, 3, 0.073);
+  }
   return {
     mute(v) {
       silent = v;
@@ -139,7 +179,8 @@ export function sound() {
           ) || null;
       speechSynthesis.speak(a);
     },
-    end() {
+    end(alerts = 0) {
+      stands(alerts);
       window.speechSynthesis?.cancel();
       voices.forEach(({ o, n }) => {
         o.stop();

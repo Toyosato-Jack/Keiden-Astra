@@ -15,4 +15,22 @@ main{max-width:1360px;margin:auto;padding:22px 3% 40px}.cash{font:22px race}.gri
 .show-top{font-size:clamp(15px,2.1vw,26px);font-weight:900}.show-top button{font-size:13px}.show-bottom{background:linear-gradient(transparent,#030915ed)}.show-bottom small{color:#fff}
 @media(max-width:720px){.show-top small{display:none}.show-bottom{flex-direction:column;padding:10px}.show-top{padding:14px}.show-bottom>*{justify-content:center}.show-bottom button{padding:8px 13px}.show-top button{padding:8px}}
 @media(max-height:490px){.show-bottom{flex-direction:row;justify-content:center}.show-top,.show-bottom{padding:8px 16px}.show-bottom small{display:none}}
+#screen{touch-action:none}
+.raceRight{position:absolute;right:1.6%;top:2%;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:58vw}
+.raceRight .metrics{position:static;line-height:1.4}
+#centerView,#liveSlips{background:#061023ed;font-size:12px;pointer-events:auto;border-radius:8px;color:white;text-align:right;font-variant-numeric:tabular-nums}
+#centerView{padding:6px 11px}
+#liveSlips{min-width:155px;max-width:100%;text-shadow:none}
+#liveSlips summary{cursor:pointer;padding:7px 9px;font-weight:bold}
+.betList{max-height:min(19vh,155px);overflow:auto;overscroll-behavior:contain}
+.betList div{padding:4px 8px;border-top:1px solid #ffffff20}
+.hot{color:#ffdc64;background:#553908;border-left:3px solid #ffd239;font-weight:bold}
+.receipt,.surprise{margin-bottom:14px}
+.receiptRows{overflow:auto;max-height:min(36vh,320px);margin-top:9px}
+.receiptLine{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:10px;border-top:1px solid #ffffff20}
+.receiptLine b{overflow-wrap:anywhere}
+.surprise{background:linear-gradient(110deg,#9d1232,#40152b);border:1px solid #ff5e61;border-radius:10px;padding:12px;font-weight:bold}
+.surprise b{color:#ffdd67;font-size:20px}
+@media(max-width:600px){.receiptLine{grid-template-columns:1fr auto;gap:3px;padding:8px;font-size:13px}.receiptLine strong{grid-column:2;grid-row:1/3}.receiptLine small{grid-column:1}.controls select{min-width:0;max-width:29vw}}
+@media(max-height:530px){.raceRight{gap:2px}.raceRight .metrics{font-size:11px;padding:5px}.raceRight .metrics .race{font-size:17px}#centerView,#liveSlips summary{padding:4px 8px}.betList{max-height:15vh}.caption{max-width:49%;font-size:11px;padding:5px}}
 </style></head><body><canvas id="screen"></canvas><div id="app"></div><dialog id="dialog"></dialog><script>/*APP*/</script></body></html>

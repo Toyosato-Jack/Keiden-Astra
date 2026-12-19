@@ -537,6 +537,7 @@ export function world(canvas, P, S) {
           ? -102 + (i % 170) * 0.79
           : L * stops[i % 4] - 19 + ((i % 43) - 21) * 1.6,
       y = row < 14 ? row * 0.53 + 0.7 : 1.2;
+    if (row >= 3 && row <= 5 && Math.abs(d - 2) < 1.5) continue; // Camera aisle
     let shirt = [
       "#ff4960",
       "#eae8dc",
@@ -797,7 +798,7 @@ export function world(canvas, P, S) {
   scene.add(lamps, lamps.target);
   let mat = new T.Matrix4();
   let lastClipOrigin;
-  function draw(x, mode, inspection = null) {
+  function draw(x, mode, inspection = null, look = null) {
     let now = performance.now();
     if (stamp) period += now - stamp;
     stamp = now;
@@ -814,9 +815,10 @@ export function world(canvas, P, S) {
     let t = S.time,
       u = (((x.d / L) % 1) + 1) % 1,
       rem = L * 2 - x.d,
-      p = path(x.d, x.lane),
-      tun = inside(c, u);
-    const clipOrigin = Math.floor(x.d - (inspection?.center ?? 0));
+      p = mode === 6 ? path(0) : path(x.d, x.lane),
+      tun = mode !== 6 && inside(c, u);
+    const clipOrigin =
+      mode === 6 ? 0 : Math.floor(x.d - (inspection?.center ?? 0));
     if (clipOrigin !== lastClipOrigin) {
       lastClipOrigin = clipOrigin;
       let clips = 0;
@@ -885,6 +887,7 @@ export function world(canvas, P, S) {
             : p.turn
               ? 2
               : [1, 3, 4, 2][Math.floor(t / 6) % 4]);
+    if (mode === 6) m = 8;
     if (!mode && tun && (m === 4 || m === 3)) m = 1;
     // A cutaway keeps the train visible from overhead throughout the tunnel.
     mats.tunnelRoof.visible = m !== 4;
@@ -899,6 +902,7 @@ export function world(canvas, P, S) {
       at(1, 0, 3.2),
       at(32, 1.6, 3.7),
       path(5, -1.34, 4.71).pos,
+      path(2, -3.08, 4.74).pos,
     ][m];
     let target =
       m === 5
@@ -906,6 +910,7 @@ export function world(canvas, P, S) {
         : m === 7
           ? path(0, x.lane, 2).pos
           : at(m === 4 ? -21 : m === 2 ? -20 : -4, 0, 1.9);
+    if (m === 8) target = path(-10, 0, 2.4).pos;
     if (inspection) {
       let { angle, elevation, distance, center } = inspection;
       let rad = distance * Math.cos(elevation);
@@ -961,6 +966,24 @@ export function world(canvas, P, S) {
     }
     cam.position.copy(pos);
     cam.lookAt(target);
+    if (look && (look.yaw || look.pitch)) {
+      cam.rotation.reorder("YXZ");
+      cam.rotation.y += look.yaw;
+      cam.rotation.x = T.MathUtils.clamp(
+        cam.rotation.x + look.pitch,
+        -1.54,
+        1.54,
+      );
+      if (dash.visible)
+        dash.quaternion
+          .copy(cam.quaternion)
+          .invert()
+          .multiply(
+            new T.Quaternion().setFromRotationMatrix(
+              new T.Matrix4().lookAt(pos, target, cam.up),
+            ),
+          );
+    } else dash.quaternion.identity();
     cam.updateMatrixWorld();
     dome.position.copy(pos);
     sun.position.copy(p.pos).add(V(52, 77, 38));
