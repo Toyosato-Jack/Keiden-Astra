@@ -1,3 +1,4 @@
+import { finale, impactAt, smooth } from "./ending.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 const V = (...p) => new T.Vector3(...p),
@@ -191,11 +192,64 @@ function burst(scene, cam, texture, point) {
     return true;
   };
 }
+// A clear tread at the camera aisle, with recessed seams and an elliptical contact shadow.
+function landingSurface(point) {
+  const floor = new T.Group();
+  floor.position.copy(point);
+  floor.visible = false;
+  const shade = document.createElement("canvas");
+  shade.width = 256;
+  shade.height = 128;
+  const ctx = shade.getContext("2d");
+  ctx.scale(1, 0.5);
+  const gradient = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
+  gradient.addColorStop(0, "#000000e6");
+  gradient.addColorStop(0.55, "#00000080");
+  gradient.addColorStop(1, "#0000");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 256, 256);
+  const contact = new T.Group();
+  const shadow = new T.Mesh(
+    new T.PlaneGeometry(2.38, 1.26),
+    new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(shade),
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(0.02, -0.002, 0.08);
+  contact.add(shadow);
+  floor.add(contact);
+  const mat = new T.MeshStandardMaterial({ color: 0x454852, roughness: 0.89 });
+  const surface = new T.Mesh(new T.BoxGeometry(3.2, 0.58, 2.76), mat);
+  surface.position.y = -0.297;
+  surface.receiveShadow = true;
+  floor.add(surface);
+  const lines = new T.MeshStandardMaterial({ color: 0x1f252f });
+  const strip = new T.BoxGeometry(3.2, 0.004, 0.011);
+  for (let i = -4; i <= 4; i++) {
+    const seam = new T.Mesh(strip, lines);
+    seam.position.set(0, -0.006, i * 0.32);
+    floor.add(seam);
+  }
+  return floor;
+}
+
 export function makeStage({ scene, cam, dyn, path, batches, mission }) {
   const texture = plumeTexture();
   const actor = dyn.find((o) => o.j === 0 && o.x.n === mission.idol);
   const [seat, down] = mission.models.map((x) => x.clone(true));
   // glTF faces +Z, rolling stock +X. Both use metres.
+  const skin = [];
+  down.traverse((o) => {
+    if (o.isMesh && ["skin_base", "face_skin"].includes(o.material.name)) {
+      o.material = o.material.clone();
+      o.material.color.multiplyScalar(0.55);
+      o.material.roughness = 0.79;
+      skin.push(o.material);
+    }
+  });
   const rig = new T.Group();
   seat.rotation.y = Math.PI / 2;
   seat.position.set(4.1, 1.35, 0);
@@ -226,32 +280,94 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     cabin.add(o);
   }
   const crowd = Object.values(batches).filter((b) => b.mat === "people");
-  const eye = path(2, -3.08, 4.74).pos,
-    focus = eye.clone().add(V(-0.33, -0.62, 1.56));
+  const eye = path(2, -3.08, 4.74).pos;
+  const focus = eye.clone().add(V(-0.13, -1.62, 1.32));
+  const floor = landingSurface(focus);
+  scene.add(floor);
+  const people = new Set();
+  for (const b of crowd) for (const part of b.items) people.add(part.person);
+  for (const p of people) {
+    const row = Math.floor(p.id / 170),
+      col = (p.id % 170) - 132;
+    const slot = row >= 6 ? row - 6 : row + 10;
+    const phase = col * 73.1 + row * 127.37;
+    const dx = col * 0.64 + (slot % 2) * 0.28 + Math.sin(phase) * 0.05;
+    p.destination = V(
+      dx,
+      -1.56 + slot * 0.28,
+      -1.08 - slot * 0.7 - Math.abs(dx) * 0.12,
+    );
+    p.phase = phase;
+    p.crosses = p.foot.z > eye.z;
+    p.delay = 0.11 * Math.abs(Math.sin(phase));
+    p.offset = V();
+    p.near = row >= 6 && row <= 10 && Math.abs(col) < 8;
+    p.front = row === 6 && col === 0;
+  }
+  const bone = new T.Object3D(),
+    vertical = V(0, 1, 0),
+    direction = V(),
+    shoulder = V(),
+    hand = V();
   let blasts = [],
     thrown = false;
-  function rush(u) {
+  function rush(t, hit) {
+    const u = clamp((t - finale.rush) / (finale.contact - finale.rush));
+    for (const p of people) {
+      const f = smooth((u - p.delay) * 1.21);
+      p.run = f;
+      p.step = Math.sin(p.phase + u * 28);
+      p.offset.copy(eye).add(p.destination).sub(p.foot).multiplyScalar(f);
+      if (p.crosses) p.offset.y -= 2.9 * Math.sin(Math.PI * f);
+      p.offset.y +=
+        f *
+        (0.065 * Math.abs(p.step) * (1 - u) +
+          0.018 * Math.sin(p.phase + 5 * t));
+      if (p.front) p.offset.z += hit.reach * 0.11;
+    }
     for (const b of crowd) {
       const array = b.mesh.instanceMatrix.array;
       b.mesh.frustumCulled = false;
       for (const it of b.items) {
         const e = it.m.elements,
           o = it.i * 16 + 12;
-        const { id, foot } = it.person;
-        const row = Math.floor(id / 170),
-          col = (id % 170) - 132;
-        const slot = row >= 6 ? row - 6 : row + 10;
-        const phase = col * 73.1 + row * 127.37;
-        const f = clamp((u - 0.08 * Math.abs(Math.sin(phase))) * 1.25);
-        const s = f * f * (3 - 2 * f);
-        const dx = col * 0.65 + (slot % 2) * 0.31 + Math.sin(phase) * 0.05;
-        const dz = -0.83 - slot * 0.72;
-        const dy = -1.56 + slot * 0.28 + 0.085 * Math.sin(phase + u * 22);
-        array[o] = e[12] + (eye.x + dx - foot.x) * s;
-        array[o + 1] = e[13] + (eye.y + dy - foot.y) * s;
-        array[o + 2] = e[14] + (eye.z + dz - foot.z) * s;
-        if (e[5] > 0.68 && e[5] < 0.76) {
-          const angle = s * (1.7 + 0.22 * Math.cos(phase + u * 12));
+        const p = it.person,
+          s = p.run;
+        array[o] = e[12] + p.offset.x;
+        array[o + 1] = e[13] + p.offset.y;
+        array[o + 2] = e[14] + p.offset.z;
+        if (it.leg) {
+          const a = p.step * it.leg * 0.5 * (1 - u) * s;
+          array[o - 7] = 0.89 * Math.cos(a);
+          array[o - 6] = -0.89 * Math.sin(a);
+          array[o + 2] += 0.44 * Math.sin(a);
+        }
+        const side = it.arm || it.hand;
+        if (!side) continue;
+        if (p.near) {
+          const reach = p.front && side === hit.side ? hit.reach : 0;
+          shoulder.copy(p.foot).add(p.offset);
+          shoulder.x += side * 0.266;
+          shoulder.y += 1.365;
+          hand.copy(shoulder);
+          hand.x += side * (0.025 - 0.064 * s);
+          hand.y += -0.69 + s * (0.81 + 0.068 * Math.sin(p.phase + t * 9));
+          hand.z += s * (0.43 + 0.08 * Math.cos(p.phase + t * 6));
+          hand.lerp(eyeTarget(side), reach);
+          if (it.hand) {
+            array[o] = hand.x + it.detail[0];
+            array[o + 1] = hand.y + it.detail[1];
+            array[o + 2] = hand.z + it.detail[2];
+          } else {
+            direction.subVectors(hand, shoulder);
+            bone.position.copy(shoulder).lerp(hand, 0.5);
+            bone.scale.set(0.14, direction.length(), 0.14);
+            bone.quaternion.setFromUnitVectors(vertical, direction.normalize());
+            bone.updateMatrix();
+            b.mesh.setMatrixAt(it.i, bone.matrix);
+          }
+        } else {
+          const angle = s * (1.78 + 0.27 * Math.cos(p.phase + t * 10));
           array[o - 7] = Math.cos(angle) * 0.7;
           array[o - 6] = -Math.sin(angle) * 0.7;
           array[o - 3] = Math.sin(angle) * e[10];
@@ -263,58 +379,86 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       b.mesh.instanceMatrix.needsUpdate = true;
     }
   }
+  const leftHit = eye.clone().add(V(-0.028, -0.016, -0.254));
+  const rightHit = eye.clone().add(V(0.028, -0.016, -0.254));
+  function eyeTarget(side) {
+    return side === -1 ? leftHit : rightHit;
+  }
   function camera(now, pos, target) {
     const cut = mission.cut,
-      elapsed = cut ? (now - cut.start) / 1000 : 0;
+      t = cut?.t ?? 0;
     rig.position.copy(actor.car.position);
     rig.quaternion.copy(actor.car.quaternion);
     rig.visible = !actor.car.hide && actor.car.dist < 75;
     cabin.visible = false;
-    if (!cut || cut.type !== "idol" || elapsed < 0.25) return;
+    if (cut?.type !== "idol" || t < 0.25) return;
     cut.directing = true;
-    const t = elapsed;
     const local = (x, y, z) => V(x, y, z).applyMatrix4(actor.car.matrix);
-    let origin = local(4.1, 2.46, 0);
-    rig.visible = t < 2.18;
+    const origin = local(4.1, 2.46, 0);
+    rig.visible = t < finale.blast;
     cabin.visible = true;
-    if (t < 2.18) {
+    if (t < finale.blast) {
       actor.car.hide = true;
       pos.copy(local(5.58 - 0.22 * t, 2.87, -0.7 + 0.18 * t));
       target.copy(local(4.03, 2.51, 0));
       fill.position.copy(pos);
       fill.intensity = 4;
-    } else {
-      for (const o of dyn) if (o.x.n === mission.idol) o.car.hide = true;
-      if (!thrown) {
-        blasts.push(burst(scene, cam, texture, origin));
-        thrown = true;
-      }
-      let u = clamp((t - 2.18) / 1.52);
-      down.visible = true;
-      down.position.copy(origin).lerp(focus, u);
-      down.position.y +=
-        Math.sin(u * Math.PI) * Math.min(6, eye.distanceTo(origin) * 0.25);
-      const a = clamp((t - 3.98) / 0.93);
-      const pivot = a * a * (3 - 2 * a);
-      down.rotation.set(
-        -0.38 * Math.sin(u * Math.PI),
-        (cam.aspect < 0.85 ? -1.36 : -0.31) * u + 0.19 * (1 - u),
-        0.37 * (1 - u),
-      );
-      pos.copy(eye);
-      pos.y += 1.46 * u * (1 - pivot);
-      target.copy(down.position);
-      fill.position.copy(pos);
-      fill.intensity = 3;
-      if (t > 3.98) {
-        const yaw = 0.21 + pivot * (Math.PI - 0.21);
-        target
-          .copy(pos)
-          .add(V(-Math.sin(yaw), -1.3 * (1 - pivot), Math.cos(yaw)));
-        if (t > 4.5) rush((t - 4.5) / 2.32);
+      return;
+    }
+    for (const o of dyn) if (o.x.n === mission.idol) o.car.hide = true;
+    if (!thrown) {
+      blasts.push(burst(scene, cam, texture, origin));
+      thrown = true;
+    }
+    const u = clamp((t - finale.blast) / (finale.landing - finale.blast));
+    const hold = clamp((t - finale.landing) / (finale.turn - finale.landing));
+    const pivot = smooth((t - finale.turn) / (finale.rush - finale.turn));
+    const wide = clamp((cam.aspect - 1.2) / 0.62);
+    cut.fov = 56 - 14 * wide * u * (1 - pivot);
+    const portrait = cam.aspect < 0.91;
+    down.visible = true;
+    floor.visible = true;
+    down.position.copy(origin).lerp(focus, u);
+    down.position.y +=
+      Math.sin(u * Math.PI) * Math.min(6, eye.distanceTo(origin) * 0.25);
+    const angle = portrait ? 1.62 : -0.26;
+    down.rotation.set(
+      -0.38 * Math.sin(u * Math.PI),
+      angle * u + 0.19 * (1 - u),
+      0.37 * (1 - u),
+    );
+    floor.children[0].rotation.y = angle;
+    const drift = cut.reduced ? 0 : smooth(hold);
+    const rise = portrait ? 0.68 : 0.21,
+      dolly = portrait ? 0.28 : 0.18;
+    pos.copy(eye);
+    pos.y += (rise - dolly * drift) * u * (1 - pivot);
+    pos.x +=
+      0.12 * Math.sin(hold * Math.PI) * (1 - pivot) * (cut.reduced ? 0 : 1);
+    target.copy(down.position);
+    target.y += 0.12 * u;
+    target.z += (0.06 - 0.12 * wide) * u;
+    const hit = impactAt(t);
+    if (t >= finale.turn) {
+      const yaw = 0.094 + pivot * (Math.PI - 0.094);
+      const slope = (1.5 + rise - dolly * drift) / (1.38 - 0.12 * wide);
+      target
+        .copy(pos)
+        .add(V(-Math.sin(yaw), -slope * (1 - pivot), Math.cos(yaw)));
+    }
+    if (t >= finale.rush) {
+      rush(t, hit);
+      if (!cut.reduced) {
+        pos.z += 0.139 * hit.recoil;
+        pos.x -= 0.066 * hit.side * hit.recoil;
+        target.y += hit.recoil * 0.12;
+        target.x += 0.065 * hit.side * hit.recoil;
       }
     }
+    fill.position.copy(pos);
+    fill.intensity = t >= finale.rush ? 0.78 : 1.25;
   }
+
   return {
     camera,
     pick: () => pickTrain(cam, dyn),
@@ -327,6 +471,15 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     dispose() {
       texture.dispose();
       blasts.forEach((f) => f(Infinity));
+      const materials = new Set();
+      floor.traverse((o) => {
+        if (o.material) materials.add(o.material);
+      });
+      for (const m of materials) {
+        m.map?.dispose();
+        m.dispose();
+      }
+      skin.forEach((m) => m.dispose());
       fittings.dispose();
       scene.remove(rig, down);
       block.dispose();

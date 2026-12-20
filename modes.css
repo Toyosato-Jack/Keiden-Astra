@@ -57,19 +57,6 @@
 .gate button {
   min-width: 100px;
 }
-dialog:has(.lastWarning) {
-  width: 95vw;
-  max-width: 1000px;
-  background: #100207;
-  border-color: #af1125;
-}
-.lastWarning h2 {
-  font-size: clamp(46px, 9vw, 115px);
-  line-height: 1.25;
-  color: #fb182b;
-  text-shadow: 0 3px 18px #b70000;
-  margin: 26px 0;
-}
 .sendoff {
   position: absolute;
   left: 50%;
@@ -205,7 +192,6 @@ dialog:has(.lastWarning) {
 #horror,
 .television,
 .vengeanceText,
-.face,
 .fadeOut,
 .blood {
   position: fixed;
@@ -486,19 +472,10 @@ dialog:has(.lastWarning) {
   color: #ff1b36;
   text-shadow: 0 0 30px #360005;
 }
-.face {
-  background: center 34% / cover url(IMG_5482.jpeg);
-  animation: tremor 0.104s infinite;
-  filter: contrast(160%) brightness(0.5);
-  opacity: 0.92;
-}
 .fadeOut {
   background: black;
-  animation: appear 1.05s 6.48s both;
+  animation: appear 0.85s 2.6s both;
   z-index: 3;
-}
-.dead .fadeOut {
-  animation-delay: 2.6s;
 }
 .blood {
   z-index: 2;
@@ -510,7 +487,7 @@ dialog:has(.lastWarning) {
     #310000 98%
   );
   box-shadow: inset 0 0 12vmin 6vmin #580000;
-  animation: appear 1.64s 5s both;
+  animation: appear 1.64s both;
 }
 .blood:after {
   content: "";
@@ -519,13 +496,6 @@ dialog:has(.lastWarning) {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 360'%3E%3Cg fill='%23830009'%3E%3Cpath d='M0 0H300V85Q287 35 283 142T273 87Q265 0 248 105T232 93Q220 11 210 73T195 68Q162 3 160 44T153 36Q130 4 120 69T112 45Q93 17 83 134T72 110Q54 27 50 77T43 83Q30 40 25 141T13 123L0 80Z'/%3E%3Ccircle cx='88' cy='200' r='7'/%3E%3Ccircle cx='270' cy='270' r='13'/%3E%3Ccircle cx='130' cy='120' r='4'/%3E%3Ccircle cx='162' cy='220' r='3'/%3E%3C/g%3E%3C/svg%3E")
     center/cover;
   opacity: 0.77;
-}
-.dead .blood {
-  animation-delay: 0s;
-}
-.quake {
-  animation: tremor 0.064s infinite;
-  scale: 1.06;
 }
 @keyframes appear {
   from {
@@ -591,8 +561,6 @@ dialog:has(.lastWarning) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .quake,
-  .face,
   .rattle:enabled,
   .vengeanceText b,
   .television:after {
@@ -613,17 +581,6 @@ dialog:has(.lastWarning) {
 }
 #range {
   font-size: 11px;
-}
-.dead .face,
-.dead section,
-.dead .blood {
-  animation-delay: 0.24s;
-}
-.dead .face {
-  animation-name: tremor, appear;
-  animation-duration: 0.104s, 0.25s;
-  animation-fill-mode: both;
-  animation-iteration-count: infinite, 1;
 }
 body:has(.nightOps) .note {
   bottom: calc(148px + env(safe-area-inset-bottom));
@@ -671,10 +628,6 @@ body:has(.nightOps) .note {
   .rattle {
     padding: 7px 11px;
   }
-  .lastWarning h2 {
-    font-size: min(9vw, 18svh);
-    margin: 6px 0;
-  }
 }
 @media (max-width: 630px) and (max-height: 530px) {
   .nightOps .controls,
@@ -687,5 +640,383 @@ body:has(.nightOps) .note {
     font-size: 11px;
     min-width: 28px;
     padding: 7px;
+  }
+}
+/* Final confirmation, followed by the sealed assignment */
+dialog:has(.lastWarning) {
+  width: 97vw;
+  max-width: none;
+  max-height: 97svh;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: radial-gradient(ellipse at center, #28040a 0, #080003 79%);
+}
+dialog:has(.lastWarning)::backdrop,
+dialog:has(.dispatch)::backdrop {
+  background: #020103ed;
+}
+.lastWarning {
+  padding: clamp(10px, 3vmin, 38px);
+  overflow: hidden;
+  border-block: 2px solid #920d21;
+}
+.lastWarning h2 {
+  font:
+    1000 clamp(34px, min(15.6vw, 7.7svh), 148px)/1.1 "Hiragino Kaku Gothic ProN",
+    "Noto Sans CJK JP",
+    sans-serif;
+  letter-spacing: -0.055em;
+  word-break: break-all;
+  margin: 0.28em 0 0.42em;
+  color: #ff2236;
+  text-shadow:
+    -0.04em 0.06em 0 #720008,
+    0 0 0.28em #a40f1488;
+  animation: shout 0.105s steps(2, end) infinite;
+  transform-origin: 50% 46%;
+}
+.lastWarning .actions {
+  max-width: 560px;
+  margin: 10px auto 0;
+}
+.lastWarning .actions button {
+  min-height: 44px;
+  font-weight: 900;
+  font-size: 17px;
+}
+@keyframes shout {
+  0% {
+    transform: translate(3px, -4px) rotate(0.37deg);
+  }
+  30% {
+    transform: translate(-4px, 1px) rotate(-0.55deg) scale(1.008);
+  }
+  65% {
+    transform: translate(2px, 4px);
+  }
+  100% {
+    transform: translate(-3px, -1px) rotate(-0.3deg);
+  }
+}
+@media (orientation: landscape) {
+  .lastWarning h2 {
+    font-size: clamp(32px, min(7.8vw, 13.4svh), 144px);
+  }
+}
+dialog:has(.dispatch) {
+  width: min(610px, 94vw);
+  max-height: 95svh;
+  border-radius: 5px;
+  padding: 0;
+  border: 1px solid #a73838;
+  background: linear-gradient(112deg, #180c13, #090a10 65%);
+  box-shadow:
+    0 0 125px #e5002138,
+    0 10px 35px #000;
+  animation: deliver 0.63s cubic-bezier(0.22, 0.78, 0.2, 1) both;
+}
+@keyframes deliver {
+  0% {
+    transform: scale(1.48) rotate(-2deg);
+    opacity: 0;
+    filter: blur(9px);
+  }
+  37% {
+    transform: scale(0.97) rotate(0.4deg);
+    opacity: 1;
+    filter: none;
+  }
+  51% {
+    transform: translate(1px, -4px) scale(1.015);
+  }
+  69% {
+    transform: translate(-3px, 1px);
+  }
+  100% {
+    transform: none;
+  }
+}
+.dispatch {
+  position: relative;
+  overflow: hidden;
+}
+.dispatch:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    #ff272000 38%,
+    #ee242215 47%,
+    #ff4e4e4f 50%,
+    transparent 51%
+  );
+  animation: sweep 1.15s 0.15s both;
+}
+@keyframes sweep {
+  from {
+    transform: translateY(-60%);
+  }
+  to {
+    transform: translateY(70%);
+  }
+}
+.dispatchTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 6%;
+  background: #be1026;
+  color: white;
+  letter-spacing: 0.16em;
+}
+.dispatchTop b {
+  font:
+    22px race,
+    sans-serif;
+  letter-spacing: 0.14em;
+}
+.dispatchTop span {
+  font-weight: 900;
+  font-size: 13px;
+}
+.dispatchTop:before {
+  content: "";
+  order: 1;
+  flex: 1;
+  height: 10px;
+  opacity: 0.55;
+  background: repeating-linear-gradient(
+    -60deg,
+    #ffbab2 0 3px,
+    transparent 3px 7px
+  );
+}
+.dispatchTop span {
+  order: 2;
+}
+.dispatchBody {
+  padding: clamp(18px, 5.6vw, 36px);
+}
+.dispatchBody h2 {
+  color: #fff6e7;
+  font:
+    900 clamp(36px, 9.9vw, 63px)/1.25 "Hiragino Mincho ProN",
+    "Yu Mincho",
+    serif;
+  letter-spacing: 0.09em;
+  margin: 0 0 0.37em;
+}
+.dispatchStamp {
+  position: absolute;
+  right: 7%;
+  color: #ff3840;
+  font-weight: 900;
+  border: 3px solid;
+  border-radius: 5px;
+  letter-spacing: 0.15em;
+  font-size: clamp(17px, 5vw, 27px);
+  padding: 0.24em 0.3em 0.24em 0.43em;
+  transform: rotate(-12deg);
+  box-shadow:
+    inset 0 0 0 2px #140409,
+    inset 0 0 0 3px #d52030,
+    0 0 12px #e8001020;
+  animation: stamp 0.31s 0.48s ease-out both;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-29deg) scale(2.3);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-12deg);
+  }
+}
+.dispatchBody p {
+  font-size: clamp(18px, 4.9vw, 26px);
+  line-height: 1.62;
+  font-weight: 800;
+  letter-spacing: 0.027em;
+  margin: 0 0 1em;
+  text-wrap: pretty;
+}
+.dispatch .fatal {
+  display: flex;
+  gap: 0.8em;
+  align-items: center;
+  background: #ff244814;
+  color: #ffc8c8;
+  font-weight: 700;
+  border-left: 3px solid #ff3455;
+  line-height: 1.6;
+  padding: 12px 15px;
+}
+.fatal b {
+  font-size: 22px;
+  color: #ff77b4;
+}
+.dispatch .primary {
+  display: block;
+  margin: 25px 0 0;
+  border-radius: 4px;
+  min-height: 53px;
+  letter-spacing: 0.16em;
+  font-size: 18px;
+  background: linear-gradient(110deg, #b90419, #ff2832);
+  border: 1px solid #ff5151;
+}
+@media (max-height: 510px) {
+  .dispatchTop {
+    padding: 6px 18px;
+  }
+  .dispatchBody {
+    padding: 12px 18px;
+  }
+  .dispatchBody h2 {
+    font-size: 27px;
+    margin-bottom: 8px;
+  }
+  .dispatchBody p {
+    font-size: 16px;
+    line-height: 1.36;
+    margin-bottom: 10px;
+  }
+  .dispatch .fatal {
+    font-size: 12px;
+    padding: 6px 12px;
+  }
+  .dispatchStamp {
+    font-size: 15px;
+  }
+  .dispatch .primary {
+    min-height: 40px;
+    padding: 8px;
+    margin-top: 9px;
+    font-size: 16px;
+  }
+}
+/* End cards */
+.vengeance .fadeOut {
+  animation: none;
+  opacity: var(--black, 0);
+}
+.vengeance .blood {
+  animation: none;
+  opacity: var(--wound, 0);
+}
+.dead {
+  background: radial-gradient(
+    ellipse at center,
+    #28040a66,
+    #100309cc
+  ) !important;
+}
+.dead.police {
+  background: linear-gradient(
+    120deg,
+    #07184bc7,
+    #14010fa1,
+    #4f1018e0
+  ) !important;
+}
+.dead section,
+.dead .blood {
+  animation-delay: 0.24s;
+}
+main.lossScreen {
+  position: fixed;
+  inset: 0;
+  padding: max(14px, env(safe-area-inset-top)) 16px
+    max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  max-width: none;
+  background: radial-gradient(ellipse at 50% 18%, #22111b, #05070e 77%);
+  animation: appear 0.42s both;
+}
+.poster {
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+  width: min(100%, 62svh, 560px);
+}
+.poster canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  box-shadow: 0 18px 52px #000a;
+  border: 1px solid #ffffff26;
+}
+.lossScreen .actions {
+  flex-shrink: 0;
+  gap: 12px;
+  margin: 0;
+  width: min(100%, 62svh, 560px);
+}
+.lossScreen .actions button {
+  min-height: 50px;
+  font-size: 16px;
+  flex: 1;
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  main.lossScreen {
+    flex-direction: row;
+    gap: 6vw;
+  }
+  .lossScreen .actions {
+    width: min(30vw, 255px);
+    flex-direction: column;
+  }
+  .poster {
+    height: 100%;
+  }
+}
+.shareCard {
+  text-align: center;
+}
+.shareCard h2 {
+  font-size: 18px;
+  margin: 0 0 13px;
+}
+.shareCard img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 40svh;
+  margin: auto;
+  object-fit: contain;
+  box-shadow: 0 8px 22px #0007;
+}
+.shareCard .actions {
+  margin: 16px 0 9px;
+}
+.shareCard small {
+  display: block;
+  color: #c3cada;
+  line-height: 1.5;
+}
+.shareCard + p {
+  font-size: 13px;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lastWarning h2,
+  dialog:has(.dispatch),
+  .dispatchStamp,
+  .dispatch:after,
+  .lossScreen {
+    animation: none;
+  }
+  .dispatch:after {
+    display: none;
   }
 }

@@ -1,0 +1,362 @@
+// All times are seconds of the cutscene, independent of the race multiplier.
+const blast = 2.18,
+  landing = 3.7,
+  photo = landing + 1.3,
+  turn = landing + 20,
+  rush = turn + 1.03,
+  contact = rush + 2.6;
+const strikes = [contact, contact + 0.78, contact + 1.5, contact + 2.41];
+const fade = strikes.at(-1) + 0.4;
+export const finale = {
+  blast,
+  landing,
+  photo,
+  turn,
+  rush,
+  contact,
+  strikes,
+  fade,
+  black: fade + 1.25,
+  end: fade + 1.83,
+};
+export const clamp01 = (x) => Math.max(0, Math.min(1, x));
+export function smooth(x) {
+  x = clamp01(x);
+  return x * x * (3 - 2 * x);
+}
+export function impactAt(t) {
+  let count = 0,
+    reach = 0,
+    side = 1,
+    recoil = 0;
+  for (let i = 0; i < strikes.length; i++) {
+    const age = t - strikes[i];
+    if (age >= 0) count++;
+    if (age < -0.34 || age >= 0.42) continue;
+    side = i % 2 === 0 ? -1 : 1;
+    reach = smooth(1 - Math.abs(age) / (age > 0 ? 0.29 : 0.25));
+    if (age >= 0) recoil = (1 - smooth(age / 0.4)) * Math.cos(age * 17);
+  }
+  return { count, side, reach, recoil };
+}
+export function newCut(type, now) {
+  return { type, previous: now, t: 0, impacts: 0, pulse: 0 };
+}
+// Prevent a suspended tab or a stalled GPU from jumping over the capture or any hit.
+export function advance(cut, now) {
+  if (cut.previous === null) cut.previous = now;
+  const dt = Math.max(0, (now - cut.previous) / 1000);
+  cut.previous = now;
+  const before = cut.t;
+  let t = before + dt;
+  for (const checkpoint of [
+    blast,
+    landing,
+    photo,
+    turn,
+    rush,
+    ...strikes,
+    fade,
+    finale.black,
+  ]) {
+    if (before < checkpoint && t >= checkpoint) {
+      t = checkpoint;
+      break;
+    }
+  }
+  cut.t = t;
+  return t;
+}
+export function resetRecords(storage) {
+  // GitHub Pages shares an origin with the user's other games.
+  storage.removeItem("keiden3");
+  storage.removeItem("keiden.title");
+}
+export const verdict = "お前は人の心がないゴミ";
+const font = '"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif';
+const serif = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif';
+const round = (r) => String(r).padStart(2, "0");
+function canvas(w, h) {
+  const el = document.createElement("canvas");
+  el.width = w;
+  el.height = h;
+  return el;
+}
+function text(g, value, x, y, style, color, align = "center", width) {
+  g.font = style;
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = "middle";
+  if (width) g.fillText(value, x, y, width);
+  else g.fillText(value, x, y);
+}
+function bar(g, x, y, w, h, color) {
+  g.fillStyle = color;
+  g.fillRect(x, y, w, h);
+}
+function fadeInto(g, y, h, from, to) {
+  const gradient = g.createLinearGradient(0, y, 0, y + h);
+  gradient.addColorStop(0, from);
+  gradient.addColorStop(1, to);
+  bar(g, 0, y, g.canvas.width, h, gradient);
+}
+function glow(g, x, y, r, c) {
+  const f = g.createRadialGradient(x, y, 0, x, y, r);
+  f.addColorStop(0, c);
+  f.addColorStop(1, c.slice(0, 7) + "00");
+  bar(g, x - r, y - r, 2 * r, 2 * r, f);
+}
+// Paint drips from the actual letter outlines so they stay attached with different system fonts.
+function lettering(g, w, y) {
+  const size = Math.round(w * 0.079);
+  const layer = canvas(w, Math.ceil(size * 2.05)),
+    ctx = layer.getContext("2d", { willReadFrequently: true });
+  const pen = "900 " + size + "px " + serif;
+  const hue = ctx.createLinearGradient(0, 0, 0, size * 1.4);
+  hue.addColorStop(0, "#ff3433");
+  hue.addColorStop(0.6, "#f40b19");
+  hue.addColorStop(1, "#92000b");
+  const step = w * 0.083;
+  for (let i = 0; i < verdict.length; i++) {
+    ctx.save();
+    ctx.translate(
+      w / 2 + (i - (verdict.length - 1) / 2) * step,
+      size * (0.61 + 0.03 * Math.sin(i * 2)),
+    );
+    ctx.rotate(0.04 * Math.sin(i * 7));
+    text(ctx, verdict[i], 0, 0, pen, hue);
+    ctx.restore();
+  }
+  const pixels = ctx.getImageData(0, 0, w, layer.height).data;
+  for (let i = 0; i < 49; i++) {
+    const x = Math.floor(w * (0.06 + (0.88 * ((i * 31) % 49)) / 49));
+    let edge = Math.floor(1.22 * size);
+    while (edge > size * 0.52 && pixels[(edge * w + x) * 4 + 3] < 128) edge--;
+    if (edge <= size * 0.52) continue;
+    const d = size * (0.075 + 0.63 * Math.pow(Math.sin(i * 9.62), 6));
+    const radius = size * (0.009 + 0.009 * (i % 3));
+    ctx.fillStyle = i % 2 ? "#cf0310" : "#aa020e";
+    ctx.beginPath();
+    ctx.moveTo(x - radius, edge - 3);
+    ctx.quadraticCurveTo(x, edge + d * 0.55, x, edge + d);
+    ctx.arc(x, edge + d, radius * 0.82, 0, Math.PI * 2);
+    ctx.lineTo(x + radius, edge - 3);
+    ctx.fill();
+    if (i % 3 === 0) {
+      ctx.beginPath();
+      ctx.arc(x, edge + d + size * 0.13, radius * 0.63, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  g.save();
+  g.translate(0, y);
+  g.rotate(-0.024);
+  g.shadowBlur = size * 0.055;
+  g.shadowColor = "#000";
+  g.drawImage(layer, 0, 0);
+  g.restore();
+}
+// Read WebGL in the same frame as the draw, before the browser clears its back buffer.
+export function photograph(source, race) {
+  const aspect = source.width / source.height;
+  const w = aspect > 1 ? 1600 : 1080,
+    h = Math.round(w / Math.min(2, Math.max(0.5, aspect)));
+  const el = canvas(w, h),
+    g = el.getContext("2d");
+  bar(g, 0, 0, w, h, "#050609");
+  const k = Math.min(w / source.width, h / source.height);
+  const sw = source.width * k,
+    sh = source.height * k;
+  g.drawImage(source, (w - sw) / 2, (h - sh) / 2, sw, sh);
+  fadeInto(g, 0, h * 0.26, "#020307f5", "#06060a00");
+  fadeInto(g, h * 0.61, h * 0.39, "#06040500", "#050305ff");
+  for (let y = 0; y < h; y += 5) bar(g, 0, y, w, 1, "#02000218");
+  const a = Math.min(w, h);
+  bar(g, w * 0.055, h * 0.062, a * 0.012, a * 0.049, "#ef1424");
+  text(
+    g,
+    "KEIDEN   /   " + round(race) + " R",
+    w * 0.055 + a * 0.03,
+    h * 0.062 + a * 0.024,
+    "italic 900 " + a * 0.04 + "px Arial,sans-serif",
+    "#fff",
+    "left",
+  );
+  text(
+    g,
+    "GAME OVER",
+    w * 0.944,
+    h * 0.062 + a * 0.024,
+    "900 " + a * 0.038 + "px Arial,sans-serif",
+    "#ffe9e9",
+    "right",
+  );
+  lettering(g, w, h - Math.max(w * 0.165, h * 0.12));
+  return el;
+}
+// An original departure board and railway perspective for the two ordinary failures.
+export function resultPoster(reason, race, amount) {
+  const police = reason === "police";
+  const el = canvas(1080, 1350),
+    g = el.getContext("2d");
+  const color = police ? "#ff314e" : "#ffac46",
+    other = police ? "#258bff" : "#f64b26";
+  const white = "#f7f4ea";
+  bar(g, 0, 0, 1080, 1350, "#060a10");
+  glow(g, 150, 628, 740, other + "d9");
+  glow(g, 900, 657, 537, color + "d2");
+  const line = (x, y, a, b, stroke, width = 3) => {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(a, b);
+    g.strokeStyle = stroke;
+    g.lineWidth = width;
+    g.stroke();
+  };
+  for (let i = 0; i < 32; i++) {
+    const x = i * 36 - 30,
+      h = 40 + Math.floor(163 * Math.abs(Math.sin(i * 21.8)));
+    bar(g, x, 708 - h, 42, h, "#090e19");
+    for (let j = 0; j < h - 14; j += 20)
+      if ((i + j) % 3) bar(g, x + 8, 720 - h + j, 13, 5, "#fdedd066");
+  }
+  bar(g, 0, 697, 1080, 653, "#070911");
+  for (let depth = 1; depth <= 6; depth++) {
+    const f = 1 / depth;
+    for (let dir of [-1, 1]) {
+      const x = 540 + dir * 455 * f,
+        y = 688 + 157 * f;
+      line(x, y, x, 688 - 300 * f, "#050b15", 17 * f);
+      line(x, 688 - 240 * f, 540, 688 - 265 * f, "#050b15", 9 * f);
+      line(x - 26 * dir * f, 688 - 190 * f, x, 688 - 200 * f, white, 5 * f);
+    }
+  }
+  for (let i = 1; i < 17; i++) {
+    const k = (i * i) / 256;
+    line(
+      540 - 820 * k,
+      695 + 568 * k,
+      540 + 820 * k,
+      695 + 568 * k,
+      "#25242be0",
+      3 + 28 * k,
+    );
+  }
+  for (let d of [-1, 1]) {
+    for (let i of [396, 485])
+      line(540, 681, 540 + d * i, 1340, d === 1 ? color : other, 6);
+  }
+  fadeInto(g, 765, 532, "#08091000", "#06080dfd");
+  // Train front, destination board, front windows, and lateral light spill.
+  bar(g, 310, 412, 460, 339, "#070c14");
+  g.beginPath();
+  g.roundRect(318, 415, 444, 316, 40);
+  g.strokeStyle = "#e7e5e5";
+  g.lineWidth = 6;
+  g.stroke();
+  bar(g, 303, 711, 474, 55, "#05080c");
+  for (let i = 0; i < 2; i++) {
+    const x = 347 + i * 205,
+      c = i ? color : other;
+    bar(g, x, 504, 182, 97, "#192638");
+    bar(g, x, 505, 180, 5, "#83b9c5");
+    for (let j = 0; j < 3; j++)
+      line(x + 40 + j * 15, 585, x + 73 + j * 15, 518, "#33404d", 6);
+    bar(g, x - 16, 618, 216, 13, c);
+    glow(g, 398 + 284 * i, 673, 212, c + "e1");
+    bar(g, 360 + 284 * i, 663, 76, 16, "#fffcee");
+  }
+  text(
+    g,
+    police ? "警　戒　中" : "回　　　送",
+    540,
+    462,
+    "900 34px " + font,
+    color,
+  );
+  for (let i = 0; i < 1350; i += 5) bar(g, 0, i, 1080, 1, "#04060948");
+  text(g, "KEIDEN", 62, 83, "italic 900 56px Arial,sans-serif", white, "left");
+  text(
+    g,
+    "暗殺モード　／　第 " + race + " R",
+    1018,
+    83,
+    "700 33px " + font,
+    white,
+    "right",
+  );
+  bar(g, 62, 136, 956, 3, color);
+  text(
+    g,
+    "GAME OVER",
+    540,
+    264,
+    "italic 900 164px Arial,sans-serif",
+    white,
+    "center",
+    948,
+  );
+  g.save();
+  g.translate(540, 878);
+  g.rotate(-0.04);
+  bar(g, -600, -60, 1200, 120, color);
+  for (const d of [-1, 1])
+    for (let i = 0; i < 6; i++)
+      line((380 + i * 31) * d, -60, (340 + i * 31) * d, 60, "#100f1966", 14);
+  text(
+    g,
+    police ? "身元発覚" : "賠償不能",
+    0,
+    5,
+    "900 83px " + font,
+    "#090910",
+  );
+  g.restore();
+  text(
+    g,
+    police ? "バレバレメーター  100%" : "所持金  ¥0",
+    540,
+    1062,
+    "900 63px " + font,
+    white,
+  );
+  text(
+    g,
+    police
+      ? "警察に射殺された"
+      : "賠償金 ¥" + amount.toLocaleString("ja-JP") + "　依頼者に射殺された",
+    540,
+    1150,
+    "700 36px " + font,
+    "#cbcbd4",
+  );
+  bar(g, 62, 1220, 956, 2, "#505262");
+  text(g, "競 電", 62, 1280, "900 45px " + font, white, "left");
+  text(
+    g,
+    police ? "ALERT   /   100" : "BALANCE   /   0",
+    1017,
+    1280,
+    "900 34px monospace",
+    color,
+    "right",
+  );
+  return el;
+}
+export function makeShareImage(card, reason, race) {
+  const name = "KEIDEN-" + reason + "-" + race + "R.png";
+  const photo = { name, src: card.toDataURL("image/png"), file: null };
+  if (typeof File === "function" && typeof navigator.share === "function") {
+    try {
+      const bytes = atob(photo.src.split(",")[1]);
+      const data = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+      const file = new File([data], name, { type: "image/png" });
+      if (!navigator.canShare || navigator.canShare({ files: [file] }))
+        photo.file = file;
+    } catch {
+      /* The downloadable PNG is still available. */
+    }
+  }
+  return photo;
+}

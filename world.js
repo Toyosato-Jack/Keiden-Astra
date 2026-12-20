@@ -540,7 +540,12 @@ export function world(canvas, P, S, mission = null) {
           ? -102 + (i % 170) * 0.79
           : L * stops[i % 4] - 19 + ((i % 43) - 21) * 1.6,
       y = row < 14 ? row * 0.53 + 0.7 : 1.2;
-    if (row >= 3 && row <= 5 && Math.abs(d - 2) < 1.5) continue; // Camera aisle
+    if (
+      row >= (mission ? 1 : 3) &&
+      row <= 5 &&
+      Math.abs(d - 2) < (mission ? 1.9 : 1.5)
+    )
+      continue; // Camera aisle
     let shirt = [
       "#ff4960",
       "#eae8dc",
@@ -553,17 +558,60 @@ export function world(canvas, P, S, mission = null) {
       pants = i % 3 ? "#1a2331" : "#545c6b";
     y -= Math.random() * 0.19;
     if (mission) person = { id: i, foot: path(d, l, y).pos };
-    if (mission && row >= 5 && row <= 10 && Math.abs(d - 2) < 9) {
+    if (mission && row < 6 && Math.abs(d - 2) < 5)
+      put(
+        d,
+        l - 0.017,
+        y + 1.6,
+        [0.342, 0.349, 0.24],
+        0x26202d,
+        "people",
+        ball,
+      );
+    const closeup =
+      mission && row >= 6 && row <= 10 && Math.abs((i % 170) - 132) < 8;
+    if (closeup) {
       for (let z of [-1, 1])
         put(
           d + z * 0.063,
           l + 0.033,
           y + 1.575,
-          [0.063, 0.06, 0.044],
+          [0.055, 0.052, 0.041],
           0x110e14,
           "people",
           ball,
         );
+      for (const side of [-1, 1]) {
+        put(
+          d + side * 0.062,
+          l + 0.036,
+          y + 1.581,
+          [0.012, 0.012, 0.012],
+          "#b5c0cf",
+          "people",
+          ball,
+        );
+        put(
+          d + side * 0.076,
+          l + 0.03,
+          y + 1.619,
+          [0.077, 0.017, 0.035],
+          0x130e18,
+          "people",
+          ball,
+        );
+        put(
+          d + side * 0.151,
+          l,
+          y + 1.548,
+          [0.053, 0.085, 0.047],
+          skin,
+          "people",
+          ball,
+        );
+      }
+      put(d, l + 0.037, y + 1.536, [0.033, 0.038, 0.042], skin, "people", ball);
+      put(d, l, y + 1.351, [0.23, 0.18, 0.22], skin, "people", ball);
       put(
         d,
         l + 0.033,
@@ -586,7 +634,7 @@ export function world(canvas, P, S, mission = null) {
       ball,
     );
     for (let z of [-1, 1]) {
-      put(
+      const leg = put(
         d + z * 0.104,
         l,
         y + 0.44,
@@ -595,7 +643,7 @@ export function world(canvas, P, S, mission = null) {
         "people",
         limb,
       );
-      put(
+      const arm = put(
         d + z * 0.292,
         l,
         y + 1.019,
@@ -604,6 +652,31 @@ export function world(canvas, P, S, mission = null) {
         "people",
         limb,
       );
+      if (mission) {
+        arm.arm = z;
+        leg.leg = z;
+      }
+      if (closeup) {
+        function fist(dx, dy, dz, scale) {
+          const piece = put(
+            d + z * 0.292 + dx,
+            l + dz / 4.6,
+            y + 0.68 + dy,
+            scale,
+            skin,
+            "people",
+            ball,
+          );
+          piece.hand = z;
+          piece.detail = [dx, dy, dz];
+        }
+        fist(0, 0, 0, [0.157, 0.151, 0.146]);
+        if (row === 6) {
+          for (let j = -1.5; j < 2; j++)
+            fist(j * 0.034, 0.023, 0.048, [0.043, 0.081, 0.061]);
+          fist(-z * 0.058, -0.022, 0.047, [0.057, 0.078, 0.05]);
+        }
+      }
     }
   }
   for (let d = 0; d < L; d += 12) {
@@ -970,7 +1043,7 @@ export function world(canvas, P, S, mission = null) {
     stage?.camera(now, pos, target);
     let fov = mission
       ? mission.cut
-        ? 56
+        ? (mission.cut.fov ?? 56)
         : mission.aim
           ? 47 / mission.zoom
           : 62

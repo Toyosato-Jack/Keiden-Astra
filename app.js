@@ -1,3 +1,15 @@
+import {
+  advance,
+  finale,
+  impactAt,
+  newCut,
+  resetRecords,
+  smooth,
+  photograph,
+  resultPoster,
+  makeShareImage,
+  verdict,
+} from "./ending.js";
 import { loadDrivers } from "./stunt.js";
 import {
   dispatch,
@@ -83,7 +95,13 @@ function fresh() {
   block();
   save();
 }
+// A previously open game must not resurrect records erased in another tab.
+let erasedElsewhere = false;
+window.addEventListener("storage", (e) => {
+  if (e.key === "keiden3" && e.newValue === null) erasedElsewhere = true;
+});
 function save() {
+  if (!G || erasedElsewhere) return;
   try {
     localStorage.setItem("keiden3", JSON.stringify(G));
   } catch {
@@ -121,6 +139,8 @@ function tools() {
   );
 }
 function home() {
+  lossImage = null;
+  lossText = "";
   job = null;
   mission = null;
   P = G.list[G.i];
@@ -533,7 +553,8 @@ let job = null,
   secretStep = -1,
   initializing = false,
   epoch = 0;
-let lossText = "";
+let lossText = "",
+  lossImage = null;
 const grade = (r) => r % 5 === 0;
 const act = (name) => document.querySelector('[data-act="' + name + '"]');
 function gate() {
@@ -552,7 +573,23 @@ function gate() {
 }
 function challenge(step) {
   secretStep = step;
-  dlg.innerHTML = `<section class="gate ${step === 4 ? "lastWarning" : ""}"><small>${step === 5 ? "暗殺モード" : step + 1 + " / 5"}</small><h2>${prompts[step]}</h2>${step === 0 ? "<p>流血・ホラー・画面の揺れを含む架空のゲームです。</p>" : ""}<div class="actions">${btn("いいえ", "decline")}${btn(step === 5 ? "依頼を受ける" : "はい", "agree " + step, "primary")}</div></section>`;
+  if (step === 5) {
+    dlg.innerHTML = `<section class="dispatch" aria-labelledby="dispatchHead">
+       <div class="dispatchTop"><b>KEIDEN</b><span>暗殺モード</span></div>
+       <div class="dispatchBody">
+         <div class="dispatchStamp" aria-hidden="true">極秘</div>
+         <h2 id="dispatchHead">依頼受信</h2>
+         <p>${prompts[5]}</p>
+         <div class="fatal"><b>♥</b><span>アイドル編成に命中すると、両モードの所持金とすべての記録が消えます。</span></div>
+         ${btn("依頼を受ける", "agree 5", "full primary")}
+       </div>
+     </section>`;
+    audio?.dispatch();
+  } else {
+    dlg.innerHTML = `<section class="gate ${step === 4 ? "lastWarning" : ""}"><small>${step + 1} / 5</small><h2>${prompts[step]}</h2>${step === 0 ? "<p>流血・ホラー・画面の揺れを含む架空のゲームです。</p>" : ""}<div class="actions">${btn("いいえ", "decline")}${btn("はい", "agree " + step, "primary")}</div></section>`;
+    if (step === 4) audio?.strike(4);
+  }
+  dlg.scrollTop = 0;
   if (!dlg.open) dlg.showModal();
 }
 function openJob() {
@@ -585,6 +622,7 @@ function openJob() {
   if (job.charged) toast("賠償済みのため依頼の編成は脱落");
 }
 function missionResults(order) {
+  lossImage = null;
   const won = order[0]?.n === job.client;
   const delta = bill(G, job, won),
     change = won ? delta : -quote(job).fine;
@@ -617,7 +655,22 @@ function darkShare() {
     );
   dlg.dataset.s = text;
   modal(
-    "<h2>共有</h2><p>" +
+    (lossImage
+      ? '<section class="shareCard"><h2>ゲームオーバーを共有</h2><img class="preview" alt="' +
+        (lossImage.name.includes("idol")
+          ? "ポーズ2　" + verdict
+          : "GAME OVER") +
+        '" src="' +
+        lossImage.src +
+        '"><div class="actions">' +
+        (lossImage.file ? btn("画像付きで共有", "sendImage", "primary") : "") +
+        '<a download="' +
+        lossImage.name +
+        '" href="' +
+        lossImage.src +
+        '">画像保存</a></div><small id="shareTip">下のX・LINEボタンはテキスト用です。画像は保存して投稿時に添付できます。</small></section>'
+      : "<h2>共有</h2>") +
+      "<p>" +
       text +
       '</p><div class="actions"><a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=' +
       url +
@@ -713,65 +766,123 @@ function release() {
 function lose(type) {
   if (!mission || mission.cut) return;
   const idol = type === "idol";
+  const cut = (mission.cut = newCut(type, performance.now()));
+  cut.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.querySelectorAll(".note").forEach((item) => item.remove());
-  mission.cut = { type, start: performance.now() };
-  delete G.assignment;
-  G.missionR = job.r + 1;
-  save();
+  lossImage = null;
+  if (idol) {
+    // The penalty takes effect at impact, including when the film is interrupted by reload.
+    G = null;
+    P = null;
+    M = null;
+    try {
+      resetRecords(localStorage);
+    } catch {
+      stored = false;
+    }
+  } else {
+    delete G.assignment;
+    G.missionR = job.r + 1;
+    save();
+  }
   audio?.stop();
   audio?.boom();
-  lossText =
-    "競電 暗殺モード 第" +
-    job.r +
-    "R　" +
-    (idol
-      ? "うらむぞおりゃ！"
-      : type === "client"
-        ? "依頼者に射殺された"
-        : "警察に射殺された");
+  const cause = idol
+    ? "うらむぞおりゃ！"
+    : type === "client"
+      ? "依頼者に射殺された"
+      : "警察に射殺された";
+  lossText = "競電 暗殺モード 第" + job.r + "R　" + cause;
   app.innerHTML =
     '<div id="horror" class="' +
-    (idol ? "vengeance" : "dead") +
+    (idol ? "vengeance" : "dead " + type) +
     '"><div class="blood"></div><div class="fadeOut"></div>' +
-    (idol
-      ? ""
-      : '<div class="face"></div><section><b>GAME OVER</b><p>' +
-        (type === "client" ? "依頼者" : "警察") +
-        "に射殺された</p></section>") +
+    (idol ? "" : "<section><b>GAME OVER</b><p>" + cause + "</p></section>") +
     "</div>";
-  if (idol) {
-    setTimeout(() => audio?.boom(), 2180);
-    setTimeout(() => {
-      canvas.className = "quake";
-      audio?.fear();
-    }, 4640);
-  } else audio?.fear();
-  setTimeout(
-    () => {
-      release();
-      if (idol)
-        app.innerHTML =
-          '<div class="vengeanceText"><b>うらむぞおりゃ！</b></div>';
-      setTimeout(
-        () => {
-          app.innerHTML =
-            '<div class="television ' +
-            (idol ? "" : "ordinary") +
-            '">' +
-            (idol
-              ? ["5482", "5484", "5485"]
-                  .map((n) => '<img alt="" src="./IMG_' + n + '.jpeg">')
-                  .join("")
-              : "<b>GAME OVER</b>") +
-            btn("共有", "darkshare") +
-            "</div>";
-        },
-        idol ? 3100 : 0,
-      );
-    },
-    idol ? 7540 : 3450,
-  );
+  if (idol) return;
+  audio?.fear();
+  const race = job.r;
+  const poster = resultPoster(type, race, quote(job).fine);
+  lossImage = makeShareImage(poster, type, race);
+  setTimeout(() => {
+    if (mission?.cut !== cut) return;
+    release();
+    app.innerHTML =
+      '<main class="lossScreen"><div class="poster"></div><div class="actions">' +
+      btn("タイトル", "home") +
+      btn("共有", "darkshare", "primary") +
+      "</div></main>";
+    poster.setAttribute("role", "img");
+    poster.setAttribute("aria-label", "GAME OVER　" + cause);
+    document.querySelector(".poster").append(poster);
+  }, 3450);
 }
+document.addEventListener("visibilitychange", () => {
+  if (mission?.cut?.type === "idol") mission.cut.previous = null;
+});
+function idolScene(cut, sceneState, acc) {
+  if (document.hidden) {
+    cut.previous = null;
+    return;
+  }
+  const t = advance(cut, performance.now());
+  if (t >= finale.end) {
+    release();
+    S = null;
+    job = null;
+    app.innerHTML = '<div class="vengeanceText"><b>うらむぞおりゃ！</b></div>';
+    setTimeout(() => {
+      app.innerHTML =
+        '<div class="television">' +
+        ["5482", "5484", "5485"]
+          .map((n) => '<img alt="" src="./IMG_' + n + '.jpeg">')
+          .join("") +
+        btn("共有", "darkshare") +
+        "</div>";
+    }, 3100);
+    return;
+  }
+  sceneState.sample(acc / 0.05);
+  W.draw(sceneState.cars[mission.idol - 1], 6, null, look);
+  if (t === finale.blast) audio?.boom();
+  if (t >= finale.landing && t < finale.turn) {
+    if (!lossImage && t >= finale.photo) {
+      lossImage = makeShareImage(photograph(canvas, job.r), "idol", job.r);
+    }
+    if (t >= cut.pulse) {
+      audio?.pulse();
+      cut.pulse = t + 0.99 - 0.24 * ((t - finale.landing) / 20);
+    }
+  }
+  if (t === finale.turn) audio?.fear();
+  const { count, recoil } = impactAt(t);
+  if (count > cut.impacts) {
+    cut.impacts = count;
+    audio?.strike(count);
+    $("horror").dataset.hits = count;
+    if (!cut.reduced)
+      canvas.animate(
+        [
+          { transform: "scale(1.07) translate(0,0)" },
+          { transform: "scale(1.07) translate(-2%,1.7%)" },
+          { transform: "scale(1.07) translate(2%,-1%)" },
+          { transform: "scale(1)" },
+        ],
+        { duration: 330 },
+      );
+  }
+  if (count) {
+    const strength =
+      count * 0.174 + (cut.reduced ? 0 : Math.max(0, recoil) * 0.24);
+    $("horror").style.setProperty("--wound", strength);
+  }
+  if (t >= finale.fade)
+    $("horror").style.setProperty(
+      "--black",
+      smooth((t - finale.fade) / (finale.black - finale.fade)),
+    );
+}
+
 async function prepareStart() {
   if (live || initializing) return;
   initializing = true;
@@ -859,10 +970,11 @@ function start(buffer, grand) {
   function loop(now) {
     if (!live || generation !== epoch) return;
     if (mission?.cut) {
-      if (
-        mission.cut.type === "idol" ||
-        performance.now() - mission.cut.start < 620
-      ) {
+      const cut = mission.cut;
+      if (cut.type === "idol") {
+        idolScene(cut, sceneState, acc);
+        if (live) requestAnimationFrame(loop);
+      } else if (performance.now() - cut.previous < 620) {
         sceneState.sample(acc / 0.05);
         W.draw(sceneState.cars[mission.idol - 1], 6, null, look);
         requestAnimationFrame(loop);
@@ -1054,6 +1166,10 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("click", async (e) => {
   let b = e.target.closest("[data-act]");
   if (!b) return;
+  if (erasedElsewhere) {
+    location.reload();
+    return;
+  }
   let [cmd, i, j] = b.dataset.act.split(" ");
   i = +i;
   j = +j;
@@ -1089,6 +1205,20 @@ document.addEventListener("click", async (e) => {
         job.rate = i;
         save();
         openJob();
+      }
+      break;
+    case "sendImage":
+      if (!lossImage?.file || !dlg.open) break;
+      try {
+        await navigator.share({
+          files: [lossImage.file],
+          text:
+            dlg.dataset.s + " https://toyosato-jack.github.io/Keiden-Astra/",
+        });
+      } catch (err) {
+        if (err.name !== "AbortError" && $("shareTip"))
+          $("shareTip").textContent =
+            "この端末では画像を保存してから、共有先で添付してください。";
       }
       break;
     case "darkshare":
@@ -1131,7 +1261,7 @@ document.addEventListener("click", async (e) => {
     case "help":
       if (job) {
         modal(
-          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中、またはバレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>",
+          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>",
         );
         break;
       }

@@ -1,0 +1,189 @@
+// Run after npm run build. A private browser context hosts only local build artifacts.
+import { chromium } from "playwright-core";
+import bin from "@sparticuz/chromium";
+import assert from "node:assert/strict";
+import { makeContract, prompts } from "./contract.js";
+import {
+  advance,
+  finale,
+  impactAt,
+  newCut,
+  resetRecords,
+  verdict,
+} from "./ending.js";
+
+assert.equal(finale.turn - finale.landing, 20);
+assert.ok(finale.photo > finale.landing && finale.photo < finale.turn);
+assert.equal(finale.strikes.length, 4);
+assert.ok(finale.fade > finale.strikes.at(-1));
+let cut = newCut("idol", 0);
+for (const point of [
+  finale.blast,
+  finale.landing,
+  finale.photo,
+  finale.turn,
+  finale.rush,
+  ...finale.strikes,
+  finale.fade,
+  finale.black,
+]) {
+  assert.equal(advance(cut, cut.previous + 30000), point);
+}
+assert.deepEqual(
+  finale.strikes.map((t) => impactAt(t).count),
+  [1, 2, 3, 4],
+);
+const other = new Map([
+  ["keiden3", "old"],
+  ["keiden.title", "4"],
+  ["other", "kept"],
+]);
+resetRecords({ removeItem: (k) => other.delete(k) });
+assert.deepEqual([...other], [["other", "kept"]]);
+const browser = await chromium.launch({
+  executablePath: await bin.executablePath(),
+  args: bin.args,
+});
+try {
+  const p = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  p.setDefaultTimeout(90000);
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.route("**/*", (route) => {
+    const filename = new URL(route.request().url()).pathname.slice(1);
+    if (
+      ![
+        "index.html",
+        "train_driver.glb",
+        "train_driver_downed.glb",
+        "IMG_5482.jpeg",
+        "IMG_5484.jpeg",
+        "IMG_5485.jpeg",
+      ].includes(filename)
+    )
+      return route.abort();
+    return route.fulfill({ path: filename });
+  });
+  await p.addInitScript(() => {
+    // Control the frame clock without changing any game logic or sending shares.
+    window.tick = 0;
+    performance.now = () => window.tick;
+    window.requestAnimationFrame = (f) => {
+      window.paint = f;
+      return 1;
+    };
+    Object.defineProperty(navigator, "canShare", {
+      value: ({ files }) => files.length === 1,
+    });
+    Object.defineProperty(navigator, "share", {
+      value: async ({ files }) => (window.attachment = files[0]),
+    });
+  });
+  const click = (act) =>
+    p.evaluate(
+      (a) => document.querySelector('[data-act="' + a + '"]').click(),
+      act,
+    );
+  const frame = (ms) =>
+    p.evaluate((ms) => {
+      window.tick = ms;
+      window.paint(ms);
+    }, ms);
+  await p.goto("http://localhost/index.html");
+  // In this draw the idol starts in the near lane, along the standard camera ray.
+  const job = makeContract(74340060, 1);
+  await p.evaluate((job) => {
+    const g = JSON.parse(localStorage.keiden3);
+    g.history = { 3: 5 };
+    g.assignment = job;
+    g.bets = [{ t: 0, keys: ["3"], unit: 1 }];
+    localStorage.keiden3 = JSON.stringify(g);
+    localStorage["keiden.title"] = "4";
+    localStorage.other = "kept";
+  }, job);
+  await p.reload();
+  assert.equal(await p.isDisabled('[data-act="mystery"]'), true);
+  await p.evaluate(() => document.querySelector("#adult").click());
+  await click("mystery");
+  for (let i = 0; i < 6; i++) {
+    assert.equal(
+      await p.locator('dialog [data-act="decline"]').count(),
+      i === 5 ? 0 : 1,
+    );
+    assert.equal(
+      await p
+        .locator("dialog " + (i === 5 ? ".dispatchBody p" : "h2"))
+        .textContent(),
+      prompts[i],
+    );
+    await click("agree " + i);
+  }
+  await click("go");
+  await p.waitForSelector("#watch", { state: "attached" });
+  await frame(0);
+  await frame(18000);
+  await click("aim");
+  await frame(18050);
+  assert.match(await p.locator("#readout").textContent(), /♥/);
+  await click("fire");
+  assert.deepEqual(
+    await p.evaluate(() => [
+      localStorage.getItem("keiden3"),
+      localStorage.getItem("keiden.title"),
+      localStorage.other,
+    ]),
+    [null, null, "kept"],
+  );
+  const play = (t) => frame(18050 + 1000 * t + 1);
+  for (const t of [
+    finale.blast,
+    finale.landing,
+    finale.photo,
+    finale.turn,
+    finale.rush,
+  ])
+    await play(t);
+  for (let i = 0; i < 4; i++) {
+    await play(finale.strikes[i]);
+    assert.equal(
+      await p.locator("#horror").getAttribute("data-hits"),
+      String(i + 1),
+    );
+  }
+  await play(finale.fade);
+  await play(finale.black);
+  assert.equal(
+    await p.locator(".fadeOut").evaluate((e) => getComputedStyle(e).opacity),
+    "1",
+  );
+  await play(finale.end);
+  await p.waitForSelector(".television", { state: "attached" });
+  assert.equal(await p.locator(".television img").count(), 3);
+  assert.equal(await p.locator(".television button").count(), 1);
+  await click("darkshare");
+  assert.ok(
+    (await p.locator(".preview").getAttribute("alt")).includes(verdict),
+  );
+  await click("sendImage");
+  assert.equal(await p.evaluate(() => window.attachment.type), "image/png");
+  assert.ok(await p.evaluate(() => window.attachment.size > 100000));
+  assert.equal(await p.evaluate(() => localStorage.getItem("keiden3")), null);
+  await p.reload();
+  assert.deepEqual(
+    await p.evaluate(() => {
+      const g = JSON.parse(localStorage.keiden3);
+      return [g.r, g.bets, g.history, g.money >= 5000 && g.money <= 50000];
+    }),
+    [1, [], {}, true],
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS: prompts, real hit, 20s hold, four strikes, blackout, PNG share and local reset",
+  );
+} finally {
+  await browser.close();
+}

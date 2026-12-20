@@ -60,8 +60,8 @@ export const prompts = [
   "ほんとうにプレイしますか。",
   "20歳以上ですよね。",
   "ほんとうにほんとうにプレイしますか",
-  "ほんとうですよね",
-  "後悔しても知りませんよ！",
+  "場合によっては今までのデータが消されますよ。",
+  "後悔しても知らねえぞおりゃああああああああああああああああああああああ！",
   "あなたは依頼者の勝電投票券を増やすために、ロケットランチャーで邪魔な電車の排除を協力します。",
 ];
 export function secretVisit(storage) {
@@ -76,7 +76,7 @@ export function contractUI(job, fmt, num, btn) {
  <h2>依頼者の電券　単勝 ${num(job.client)} ${names[job.p.trains[job.client - 1].id]}</h2><p>依頼者が ${fmt(job.stake)} を購入済み。あなたの資金からの購入はありません。</p>
  <div class="between"><b>報酬割合</b><div class="rate">${[5, 10, 20, 30].map((r) => btn(r + "%", "rate " + r, r === job.rate ? "on" : "", job.locked)).join("")}</div></div>
  <div class="terms"><div>的中報酬<strong class="gold">＋${fmt(q.bonus)}</strong></div><div>失敗時の賠償<strong class="scarlet">−${fmt(q.fine)}</strong></div></div>
- <p>依頼の編成を１着に。依頼車への命中は即時に賠償。残高ゼロで終了。同じ依頼での二重請求はありません。<b class="heart"> ♥ </b>は現役アイドル。命中で特殊エンド。</p>
+ <p>依頼の編成を１着に。依頼車への命中は即時に賠償。残高ゼロで終了。同じ依頼での二重請求はありません。<b class="heart"> ♥ </b>は現役アイドル。命中で両モードの所持金と記録を全消去。</p>
  <small>観客席でドラッグして照準を合わせ、構えて発射。隠れるとバレバレメーターが下がります。</small>
  </section><section class="panel pad"><h3>出走表</h3><table class="contractTable"><tr><th>車番</th><th class="left">編成名</th><th>アイドル</th><th>人気</th><th>発車列</th></tr>
  ${job.p.trains.map((x) => `<tr class="${x.n === job.client ? "clientRow" : ""}"><td>${num(x.n)}</td><td class="left">${names[x.id]}${x.n === job.client ? ' <b class="gold">依頼</b>' : ""}</td><td class="heart">${x.n === job.idol ? "♥" : ""}</td><td>${x.pop}</td><td>${gridSlot(job.p.seed, x.n).row + 1}</td></tr>`).join("")}</table></section>`;
