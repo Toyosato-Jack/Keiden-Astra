@@ -1,5 +1,6 @@
 import g1Music from "./g1.mp3";
 import regularMusic from "./race.mp3";
+import requiemMusic from "./requiem.mp3";
 export function sound() {
   let c = new (window.AudioContext || window.webkitAudioContext)(),
     master = c.createGain(),
@@ -84,6 +85,18 @@ export function sound() {
     note(0, 3, 0.073);
   }
   const music = new Map();
+  function loadTrack(url) {
+    if (!music.has(url)) {
+      music.set(
+        url,
+        fetch(url)
+          .then((r) => r.arrayBuffer())
+          .then((data) => c.decodeAudioData(data))
+          .catch(() => null),
+      );
+    }
+    return music.get(url);
+  }
   let current = null;
   function stopMusic() {
     current?.stop();
@@ -95,15 +108,22 @@ export function sound() {
     },
     prepare(g1) {
       c.resume();
-      if (!music.has(g1))
-        music.set(
-          g1,
-          fetch(g1 ? g1Music : regularMusic)
-            .then((r) => r.arrayBuffer())
-            .then((data) => c.decodeAudioData(data))
-            .catch(() => null),
-        );
-      return music.get(g1);
+      return loadTrack(g1 ? g1Music : regularMusic);
+    },
+    prepareRequiem() {
+      return loadTrack(requiemMusic);
+    },
+    playRequiem(buffer, offset, duration) {
+      if (!buffer || silent || offset >= buffer.duration) return;
+      c.resume();
+      const source = c.createBufferSource();
+      source.buffer = buffer;
+      source.connect(master);
+      source.start(0, offset, duration);
+      return () => {
+        source.stop();
+        source.disconnect();
+      };
     },
     fanfare(buffer) {
       stopMusic();

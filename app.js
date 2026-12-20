@@ -4,6 +4,7 @@ import {
   impactAt,
   newCut,
   resetRecords,
+  playEpilogue,
   smooth,
   photograph,
   resultPoster,
@@ -799,7 +800,10 @@ function lose(type) {
     '"><div class="blood"></div><div class="fadeOut"></div>' +
     (idol ? "" : "<section><b>GAME OVER</b><p>" + cause + "</p></section>") +
     "</div>";
-  if (idol) return;
+  if (idol) {
+    cut.score = audio?.prepareRequiem();
+    return;
+  }
   audio?.fear();
   const race = job.r;
   const poster = resultPoster(type, race, quote(job).fine);
@@ -831,7 +835,8 @@ function idolScene(cut, sceneState, acc) {
     S = null;
     job = null;
     app.innerHTML = '<div class="vengeanceText"><b>うらむぞおりゃ！</b></div>';
-    setTimeout(() => {
+    setTimeout(async () => {
+      await playEpilogue(app, audio, cut.score);
       app.innerHTML =
         '<div class="television">' +
         ["5482", "5484", "5485"]

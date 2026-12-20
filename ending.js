@@ -72,6 +72,70 @@ export function resetRecords(storage) {
   storage.removeItem("keiden3");
   storage.removeItem("keiden.title");
 }
+const lastLine = "全データを消しました・・・";
+const duration = 10_000;
+export async function playEpilogue(host, audio, score) {
+  const buffer = await score;
+  host.innerHTML =
+    '<section class="epilogue"><div><b>完</b><p></p></div></section>';
+  const ink = host.querySelector(".epilogue > div");
+  const line = ink.querySelector("p");
+  line.setAttribute("aria-label", lastLine);
+  const fade = ink.animate(
+    [
+      { opacity: 0 },
+      { opacity: 1, offset: 0.22 },
+      { opacity: 1, offset: 0.92 },
+      { opacity: 0 },
+    ],
+    { duration, fill: "both" },
+  );
+  const animations = [fade];
+  Array.from(lastLine).forEach((ch, i) => {
+    const letter = document.createElement("span");
+    letter.textContent = ch;
+    letter.setAttribute("aria-hidden", "true");
+    line.append(letter);
+    // The final three beats match the water drops in the score.
+    const delay = i < 10 ? 1420 + i * 480 : 6580 + (i - 10) * 840;
+    animations.push(
+      letter.animate([{ opacity: 0 }, { opacity: 1 }], {
+        delay,
+        duration: 320,
+        easing: "ease-out",
+        fill: "both",
+      }),
+    );
+  });
+  // Safari may suspend a tab while the ending is playing. Resume both clocks together.
+  let stopSound;
+  function sync() {
+    stopSound?.();
+    stopSound = null;
+    for (const animation of animations) {
+      if (animation.playState === "finished") continue;
+      if (document.hidden) animation.pause();
+      else if (animation.playState === "paused") animation.play();
+    }
+    const offset = Number(fade.currentTime) || 0;
+    if (!document.hidden && offset < duration) {
+      stopSound = audio?.playRequiem(
+        buffer,
+        offset / 1000,
+        (duration - offset) / 1000,
+      );
+    }
+  }
+  document.addEventListener("visibilitychange", sync);
+  sync();
+  try {
+    await fade.finished;
+  } finally {
+    document.removeEventListener("visibilitychange", sync);
+    stopSound?.();
+  }
+}
+
 export const verdict = "お前は人の心がないゴミ";
 const font = '"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif';
 const serif = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif';

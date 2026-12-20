@@ -71,6 +71,17 @@ try {
   await p.addInitScript(() => {
     // Control the frame clock without changing any game logic or sending shares.
     window.tick = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer && Math.abs(this.buffer.duration - 10) < 0.08) {
+        window.music = {
+          seconds: this.buffer.duration,
+          offset: args[1],
+          duration: args[2],
+        };
+      }
+      return start.apply(this, args);
+    };
     performance.now = () => window.tick;
     window.requestAnimationFrame = (f) => {
       window.paint = f;
@@ -161,6 +172,34 @@ try {
     "1",
   );
   await play(finale.end);
+  assert.equal(
+    await p.locator(".vengeanceText").textContent(),
+    "うらむぞおりゃ！",
+  );
+  await p.waitForSelector(".epilogue", { state: "attached" });
+  const title = await p.evaluate(() => {
+    const panel = document.querySelector(".epilogue > div");
+    return {
+      word: panel.querySelector("b").textContent,
+      line: panel.querySelector("p").textContent,
+      duration: panel.getAnimations()[0].effect.getTiming().duration,
+      delays: Array.from(
+        panel.querySelectorAll("span"),
+        (s) => s.getAnimations()[0].effect.getTiming().delay,
+      ),
+      music: window.music,
+    };
+  });
+  assert.equal(title.word, "完");
+  assert.equal(title.line, "全データを消しました・・・");
+  assert.equal(title.duration, 10000);
+  assert.equal(title.delays.length, title.line.length);
+  assert.ok(
+    title.delays.every((v, i, a) => v > 0 && v < 10000 && (!i || v > a[i - 1])),
+  );
+  assert.ok(Math.abs(title.music.seconds - 10) < 0.08);
+  assert.equal(title.music.offset, 0);
+  assert.equal(title.music.duration, 10);
   await p.waitForSelector(".television", { state: "attached" });
   assert.equal(await p.locator(".television img").count(), 3);
   assert.equal(await p.locator(".television button").count(), 1);
@@ -182,7 +221,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: prompts, real hit, 20s hold, four strikes, blackout, PNG share and local reset",
+    "PASS: prompts, real hit, 20s hold, four strikes, blackout, ten-second epilogue, PNG share and local reset",
   );
 } finally {
   await browser.close();

@@ -514,6 +514,63 @@
     0 0 23px #8d001a;
   animation: tremor 0.13s infinite;
 }
+/* A ten-second title on black. The letters and music share one timeline. */
+.epilogue,
+.epilogue > div {
+  position: fixed;
+  inset: 0;
+}
+.epilogue {
+  z-index: 20;
+  overflow: hidden;
+  background: #000;
+  text-align: center;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", serif;
+}
+.epilogue > div {
+  background: radial-gradient(
+    ellipse 48vmin 46vmin at center,
+    #38010850,
+    transparent
+  );
+}
+.epilogue b,
+.epilogue p {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+.epilogue b {
+  top: 49%;
+  font-size: min(64vw, 51svh);
+  font-weight: 900;
+  color: #870e16;
+  text-shadow:
+    0 0 0.14em #7e020c66,
+    0 0.02em 0.025em #230007;
+}
+.epilogue p {
+  top: 80%;
+  max-width: 98%;
+  font-size: min(5.9vw, 6.4svh, 53px);
+  font-weight: 600;
+  color: #c33239;
+  letter-spacing: 0.115em;
+  padding-left: 0.115em;
+  text-shadow: 0 0 0.42em #ab050d80;
+}
+.epilogue span {
+  display: inline-block;
+}
+@media (orientation: landscape) {
+  .epilogue p {
+    top: 84%;
+  }
+}
+
 .television img {
   position: absolute;
   width: 100%;
