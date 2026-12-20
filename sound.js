@@ -126,6 +126,12 @@ export function sound() {
       };
     },
     fanfare(buffer) {
+      // ↓ 追加：ジェスチャー内で speechSynthesis をアンロック
+      if (window.speechSynthesis && !silent) {
+        const unlock = new SpeechSynthesisUtterance(" ");
+        unlock.volume = 0
+        speechSynthesis.speak(unlock);
+      }
       stopMusic();
       window.speechSynthesis?.cancel();
       if (!buffer) {
