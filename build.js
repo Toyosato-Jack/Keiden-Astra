@@ -4,6 +4,7 @@ const read = (f) => fs.readFileSync(f);
 let js = buildSync({
   entryPoints: ["app.js"],
   bundle: true,
+  loader: { ".mp3": "dataurl" },
   minify: true,
   write: false,
   target: "es2020",
@@ -18,6 +19,7 @@ let html = read("index.template")
       ";base64," +
       read(f).toString("base64"),
   )
+  .replace("</style>", () => read("modes.css").toString() + "</style>")
   .replace("/*APP*/", () => js.replace(/<\/script/gi, "<\\/script"));
 html = html.replace(
   "</body>",

@@ -1,3 +1,4 @@
+import { makeStage } from "./stunt.js";
 import * as T from "three";
 import { fleet } from "./fleet.js";
 import { lightProbe } from "./studio.js";
@@ -23,7 +24,7 @@ import {
 } from "./engine.js";
 const V = (...a) => new T.Vector3(...a),
   pi = Math.PI;
-export function world(canvas, P, S) {
+export function world(canvas, P, S, mission = null) {
   const { c, w } = P,
     L = length(c),
     H = straight(c),
@@ -357,12 +358,14 @@ export function world(canvas, P, S) {
     b.items.push(item);
     return item;
   }
+  let person = null;
   function put(d, l, y, s, col, m, g, angle = 0) {
     let { pos, theta } = path(d, l, y),
       it = part(null, pos.toArray(), s, col, m, g);
     obj.rotation.set(0, -theta - angle, 0);
     obj.updateMatrix();
     it.m.copy(obj.matrix);
+    if (mission && m === "people") it.person = person;
     return it;
   }
   function label(text, bg, fg) {
@@ -549,6 +552,28 @@ export function world(canvas, P, S) {
     let skin = ["#d39572", "#e8aa81", "#ae714c", "#ecc6aa"][i % 4],
       pants = i % 3 ? "#1a2331" : "#545c6b";
     y -= Math.random() * 0.19;
+    if (mission) person = { id: i, foot: path(d, l, y).pos };
+    if (mission && row >= 5 && row <= 10 && Math.abs(d - 2) < 9) {
+      for (let z of [-1, 1])
+        put(
+          d + z * 0.063,
+          l + 0.033,
+          y + 1.575,
+          [0.063, 0.06, 0.044],
+          0x110e14,
+          "people",
+          ball,
+        );
+      put(
+        d,
+        l + 0.033,
+        y + 1.493,
+        [0.062, 0.071, 0.041],
+        0x290712,
+        "people",
+        ball,
+      );
+    }
     put(d, l, y + 1.11, [0.515, 0.655, 0.341], shirt, "people", torso);
     put(d, l, y + 1.585, [0.31, 0.374, 0.343], skin, "people", ball);
     put(
@@ -796,6 +821,9 @@ export function world(canvas, P, S) {
   scene.add(keyLight, keyLight.target, rim, rim.target);
   let lamps = new T.SpotLight(0xffebc8, 170, 49, 0.24, 0.64, 1.36);
   scene.add(lamps, lamps.target);
+  const stage = mission
+    ? makeStage({ scene, cam, dyn, path, batches, mission })
+    : null;
   let mat = new T.Matrix4();
   let lastClipOrigin;
   function draw(x, mode, inspection = null, look = null) {
@@ -839,7 +867,9 @@ export function world(canvas, P, S) {
       clipMesh.instanceMatrix.needsUpdate = true;
     }
     clock.value = t;
-    cheer.value = +S.cars.some((a) => a.d > L * 2 - 140);
+    cheer.value = mission?.cut
+      ? 0
+      : +S.cars.some((a) => !a.out && a.d > L * 2 - 140);
     for (let { x: a, j, car } of dyn) {
       let d = a.d;
       for (let n = 0; n <= j; n++) {
@@ -861,10 +891,14 @@ export function world(canvas, P, S) {
       car.updateMatrix();
       car.dist = car.position.distanceTo(p.pos);
       car.hide =
-        (inspection && a !== x) || (a.end && a.d > 2 * L + 130 && a !== x);
+        a.out ||
+        (inspection && a !== x) ||
+        (a.end && a.d > 2 * L + 130 && a !== x);
     }
     for (let { d, lights } of signals) {
-      let dist = Math.min(...S.cars.map((a) => (((a.d - d) % L) + L) % L)),
+      let dist = Math.min(
+          ...S.cars.filter((a) => !a.out).map((a) => (((a.d - d) % L) + L) % L),
+        ),
         active = dist < 48 ? 0 : dist < 115 ? 1 : 2;
       lights.forEach((it, i) => {
         it.b.mesh.setColorAt(
@@ -933,13 +967,20 @@ export function world(canvas, P, S) {
       );
       target = at(-3.7, 0, 1.96);
     }
-    let fov = inspection
-      ? inspection.center === 24.4 && cam.aspect < 0.69
-        ? 54
-        : 39
-      : m === 1
-        ? 41
-        : 54;
+    stage?.camera(now, pos, target);
+    let fov = mission
+      ? mission.cut
+        ? 56
+        : mission.aim
+          ? 47 / mission.zoom
+          : 62
+      : inspection
+        ? inspection.center === 24.4 && cam.aspect < 0.69
+          ? 54
+          : 39
+        : m === 1
+          ? 41
+          : 54;
     if (cam.fov !== fov) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -966,7 +1007,7 @@ export function world(canvas, P, S) {
     }
     cam.position.copy(pos);
     cam.lookAt(target);
-    if (look && (look.yaw || look.pitch)) {
+    if (!mission?.cut?.directing && look && (look.yaw || look.pitch)) {
       cam.rotation.reorder("YXZ");
       cam.rotation.y += look.yaw;
       cam.rotation.x = T.MathUtils.clamp(
@@ -1041,6 +1082,10 @@ export function world(canvas, P, S) {
       b.mesh.instanceColor.needsUpdate = true;
     }
     for (let b of staticBatches) {
+      if (mission?.cut?.directing && b.mat === "people") {
+        b.mesh.visible = true;
+        continue;
+      }
       let bounds = b.mesh.boundingSphere;
       b.mesh.visible =
         bounds.distanceToPoint(pos) < b.range &&
@@ -1050,6 +1095,7 @@ export function world(canvas, P, S) {
       gl.shadowMap.autoUpdate = false;
       gl.shadowMap.needsUpdate = !!inspection || nf % 2 === 0 || nf === 1;
     }
+    stage?.draw(now);
     fx.render();
     return S.cars.map((a) =>
       path(a.d - 6, a.lane).pos.applyMatrix4(cam.matrixWorldInverse),
@@ -1057,7 +1103,9 @@ export function world(canvas, P, S) {
   }
   return {
     draw,
+    stage,
     dispose() {
+      stage?.dispose();
       removeEventListener("resize", resize);
       scene.traverse((o) => {
         o.geometry?.dispose();

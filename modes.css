@@ -1,0 +1,691 @@
+/* Alternate title and grand prix prelude */
+.secret {
+  margin: 13px auto 0;
+  display: flex;
+  width: 94%;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px;
+  background: #060916dc;
+  border-radius: 5px;
+  font-weight: 700;
+}
+.secret label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#adult {
+  width: 20px;
+  height: 20px;
+  accent-color: #fe3045;
+}
+.rattle {
+  background: #290912;
+  border: 1px solid #d9253c;
+  padding: 10px 17px;
+}
+.rattle:enabled {
+  box-shadow: 0 0 16px #fe154773;
+  animation: tremor 0.13s steps(2) infinite;
+}
+@keyframes tremor {
+  0%,
+  100% {
+    translate: -2px 1px;
+  }
+  35% {
+    translate: 2px -2px;
+  }
+  70% {
+    translate: 0 1px;
+  }
+}
+.gate {
+  padding: 10px;
+  text-align: center;
+}
+.gate small {
+  font: 20px race;
+  letter-spacing: 0.11em;
+  color: #ff677a;
+}
+.gate button {
+  min-width: 100px;
+}
+dialog:has(.lastWarning) {
+  width: 95vw;
+  max-width: 1000px;
+  background: #100207;
+  border-color: #af1125;
+}
+.lastWarning h2 {
+  font-size: clamp(46px, 9vw, 115px);
+  line-height: 1.25;
+  color: #fb182b;
+  text-shadow: 0 3px 18px #b70000;
+  margin: 26px 0;
+}
+.sendoff {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  translate: -50% -50%;
+  text-align: center;
+  padding: 20px 26px;
+  min-width: min(320px, 80vw);
+  border-top: 2px solid #ffcf5e;
+  background: linear-gradient(110deg, #080e1ade, #101e35e6);
+  box-shadow: 0 12px 32px #0007;
+}
+.sendoff small {
+  font: 16px race;
+  color: #ffce59;
+  letter-spacing: 0.16em;
+}
+.sendoff strong {
+  display: block;
+  white-space: nowrap;
+  font: bold clamp(22px, 3.3vw, 38px) system-ui;
+  margin: 6px;
+}
+.sendoff i {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  margin: 4px 6px;
+  background: #434855;
+}
+.sendoff .lit {
+  background: #ff2d3e;
+  box-shadow: 0 0 16px #ff2828;
+}
+.assignment {
+  max-width: 920px;
+}
+.assignment p {
+  line-height: 1.7;
+}
+.brief {
+  margin-bottom: 14px;
+}
+.heart {
+  color: #ff71b7;
+  font-size: 18px;
+  text-shadow: 0 0 10px #ff118966;
+}
+.scarlet {
+  color: #ff6579;
+}
+.terms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 14px 0;
+}
+.terms > div {
+  padding: 10px;
+  background: #09111e;
+  font-size: 12px;
+  border-left: 2px solid #516177;
+}
+.terms strong {
+  display: block;
+  font-size: clamp(16px, 3.7vw, 24px);
+}
+.rate {
+  display: flex;
+  gap: 4px;
+}
+.rate button {
+  padding: 9px;
+}
+.clientRow {
+  background: #ffb41217;
+  color: #ffda82;
+}
+#watch,
+.weapons,
+#readout {
+  position: absolute;
+  background: #061118ec;
+  border: 1px solid #78cdbb5e;
+  box-shadow: 0 5px 20px #0005;
+  border-radius: 10px;
+}
+#watch {
+  right: 1.6%;
+  top: 182px;
+  padding: 10px;
+  width: 215px;
+  font-size: 12px;
+}
+#watch .level {
+  overflow: hidden;
+  height: 7px;
+  background: #ffffff20;
+  margin: 9px 0;
+  border-radius: 8px;
+}
+#riskfill {
+  height: 100%;
+  background: linear-gradient(90deg, #ffc73a, #ff2028);
+  width: 0;
+}
+#watch .num {
+  font-size: 12px;
+  width: 21px;
+  height: 21px;
+}
+.weapons {
+  display: flex;
+  gap: 5px;
+  padding: 6px;
+  left: 2%;
+  bottom: 3%;
+  pointer-events: auto;
+}
+.weapons button {
+  padding: 10px 13px;
+  min-width: 39px;
+  touch-action: manipulation;
+}
+.nightOps #cam {
+  display: none;
+}
+#sight,
+#cover,
+#optic,
+#blast,
+#horror,
+.television,
+.vengeanceText,
+.face,
+.fadeOut,
+.blood {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#cover,
+#optic,
+#readout {
+  display: none;
+}
+#sight {
+  z-index: -1;
+}
+.nightOps {
+  isolation: isolate;
+}
+#blast {
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center bottom,
+    #fffbe9 0%,
+    #fe853078 20%,
+    transparent 60%
+  );
+}
+.armed #optic {
+  display: block;
+  --d: 42vmin;
+  background: radial-gradient(
+    circle,
+    transparent 0,
+    transparent calc(var(--d) - 18px),
+    #02252260 calc(var(--d) - 5px),
+    #83f4c99c calc(var(--d) - 3px),
+    #02060aef var(--d),
+    #02070b 100%
+  );
+}
+#cross,
+#cross:before,
+#cross:after,
+.armed #optic:before,
+.armed #optic:after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  content: "";
+}
+#cross {
+  width: 5px;
+  height: 5px;
+  background: #ff293b;
+  box-shadow: 0 0 5px red;
+  border-radius: 50%;
+}
+#cross:before {
+  width: 43vmin;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    #091014 44%,
+    transparent 44%,
+    transparent 56%,
+    #091014 56%
+  );
+}
+#cross:after {
+  height: 43vmin;
+  width: 1px;
+  background: linear-gradient(
+    #091014 44%,
+    transparent 44%,
+    transparent 56%,
+    #091014 56%
+  );
+}
+.armed #optic:before {
+  width: 14vmin;
+  height: 14vmin;
+  border: 1px solid #bcf8e1;
+  border-radius: 50%;
+  box-shadow: 0 0 3px #000;
+}
+.armed #optic:after {
+  width: 79vmin;
+  height: 79vmin;
+  border-radius: 50%;
+  border: 2px dashed #acfeda5e;
+}
+.armed #readout {
+  display: block;
+  top: calc(50% + 11vmin);
+  left: 50%;
+  translate: -50% 0;
+  padding: 6px 14px;
+  border-radius: 2px;
+  font: 700 13px system-ui;
+  color: #cdfcdf;
+  white-space: nowrap;
+}
+#readout.locked {
+  color: #ffe472;
+  border-color: #f3c756;
+}
+.covered #cover {
+  background: repeating-linear-gradient(
+    0deg,
+    #060b11 0,
+    #0d1822 16px,
+    #111e27 17px,
+    #19212c 18px
+  );
+  display: grid;
+  place-items: center;
+  color: #a9e9d0;
+  font-weight: bold;
+  letter-spacing: 0.1em;
+}
+.nightOps .board button {
+  padding: 2px 4px;
+}
+@media (max-width: 930px) {
+  .nightOps .controls,
+  .weapons {
+    left: 50%;
+    translate: -50% 0;
+    right: auto;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    width: max-content;
+    gap: 4px;
+    padding: 5px;
+  }
+  .weapons {
+    bottom: calc(55px + env(safe-area-inset-bottom));
+  }
+  .nightOps .caption {
+    bottom: calc(110px + env(safe-area-inset-bottom));
+    font-size: 12px;
+  }
+  .nightOps .board {
+    width: 82px;
+    padding: 3px;
+    font-size: 10px;
+  }
+  .nightOps .board button b {
+    display: none;
+  }
+  .nightOps .board button {
+    font-size: 10px;
+    gap: 3px;
+  }
+  .nightOps .board .num {
+    width: 18px;
+    height: 18px;
+  }
+  .weapons button,
+  .nightOps .controls > * {
+    font-size: 13px;
+    padding: 9px 11px;
+  }
+  #watch {
+    top: 151px;
+    width: 157px;
+    font-size: 11px;
+    padding: 7px;
+  }
+  .nightOps .metrics {
+    font-size: 11px;
+    padding: 6px;
+  }
+  .nightOps .metrics .race {
+    font-size: 19px;
+  }
+}
+@media (max-width: 650px) and (min-height: 531px) {
+  .hero:has(.secret) .start {
+    top: 55svh;
+  }
+  .secret {
+    position: absolute;
+    left: 50%;
+    top: 63svh;
+    translate: -50% 0;
+    margin: 0;
+    width: 87vw;
+    gap: 6px;
+  }
+  .secret label {
+    font-size: 12px;
+  }
+  .rattle {
+    padding: 8px 12px;
+  }
+  .contractTable td,
+  .contractTable th {
+    padding: 8px 2px;
+    font-size: 11px;
+  }
+  .contractTable td.heart {
+    font-size: 16px;
+  }
+  .assignment .pad {
+    padding: 12px;
+  }
+  .rate button {
+    font-size: 12px;
+  }
+}
+@media (max-height: 530px) {
+  .nightOps .controls,
+  .weapons {
+    bottom: 4px;
+    translate: none;
+  }
+  .weapons {
+    left: 1%;
+  }
+  .nightOps .controls {
+    left: auto;
+    right: 1%;
+  }
+  .nightOps .board {
+    width: 134px;
+  }
+  .nightOps .caption {
+    bottom: 58px;
+  }
+  #watch {
+    top: 133px;
+    width: 145px;
+  }
+  .nightOps .metrics {
+    font-size: 10px;
+    padding: 3px;
+  }
+  .weapons button,
+  .nightOps .controls > * {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .sendoff {
+    padding: 9px;
+    min-width: 190px;
+  }
+  .home:has(.secret) .hero {
+    top: 46%;
+    transform: translateY(-50%) scale(0.64);
+  }
+  .secret {
+    width: 115%;
+    margin-left: -7%;
+  }
+}
+#horror,
+.television,
+.vengeanceText {
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow: hidden;
+  background: black;
+}
+#horror {
+  background: none;
+}
+#horror section {
+  z-index: 4;
+  color: #fff;
+  font-weight: 900;
+  animation: appear 1s both;
+}
+#horror b,
+.television > b {
+  font: clamp(52px, 12vw, 155px) race;
+  color: #ff1b36;
+  text-shadow: 0 0 30px #360005;
+}
+.face {
+  background: center 34% / cover url(IMG_5482.jpeg);
+  animation: tremor 0.104s infinite;
+  filter: contrast(160%) brightness(0.5);
+  opacity: 0.92;
+}
+.fadeOut {
+  background: black;
+  animation: appear 1.05s 6.48s both;
+  z-index: 3;
+}
+.dead .fadeOut {
+  animation-delay: 2.6s;
+}
+.blood {
+  z-index: 2;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    #68000033,
+    #800000b0 58%,
+    #310000 98%
+  );
+  box-shadow: inset 0 0 12vmin 6vmin #580000;
+  animation: appear 1.64s 5s both;
+}
+.blood:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 360'%3E%3Cg fill='%23830009'%3E%3Cpath d='M0 0H300V85Q287 35 283 142T273 87Q265 0 248 105T232 93Q220 11 210 73T195 68Q162 3 160 44T153 36Q130 4 120 69T112 45Q93 17 83 134T72 110Q54 27 50 77T43 83Q30 40 25 141T13 123L0 80Z'/%3E%3Ccircle cx='88' cy='200' r='7'/%3E%3Ccircle cx='270' cy='270' r='13'/%3E%3Ccircle cx='130' cy='120' r='4'/%3E%3Ccircle cx='162' cy='220' r='3'/%3E%3C/g%3E%3C/svg%3E")
+    center/cover;
+  opacity: 0.77;
+}
+.dead .blood {
+  animation-delay: 0s;
+}
+.quake {
+  animation: tremor 0.064s infinite;
+  scale: 1.06;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.vengeanceText b {
+  font: 900 clamp(42px, 11vw, 150px) serif;
+  color: #ce0715;
+  filter: drop-shadow(0 5px #580005);
+  text-shadow:
+    2px 9px 3px #74010a,
+    0 0 23px #8d001a;
+  animation: tremor 0.13s infinite;
+}
+.television img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  animation:
+    cycleImage 6.3s steps(1) infinite,
+    tremor 0.096s infinite;
+  filter: contrast(1.35) brightness(0.24);
+}
+.television img:nth-child(2) {
+  animation-delay: 2.1s, 0s;
+}
+.television img:nth-child(3) {
+  animation-delay: 4.2s, 0s;
+}
+.television:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    #0006 0,
+    #0006 2px,
+    transparent 2px,
+    transparent 4px
+  );
+  animation: tremor 0.13s infinite;
+}
+.television button {
+  position: absolute;
+  z-index: 3;
+  pointer-events: auto;
+  bottom: 12%;
+  padding: 14px 38px;
+}
+@keyframes cycleImage {
+  0% {
+    opacity: 1;
+  }
+  33.33%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quake,
+  .face,
+  .rattle:enabled,
+  .vengeanceText b,
+  .television:after {
+    animation: none;
+  }
+  .television img {
+    animation-name: cycleImage;
+  }
+}
+
+#watch .between:last-child {
+  gap: 2px;
+  white-space: nowrap;
+}
+#watch .num {
+  width: 17px;
+  height: 17px;
+}
+#range {
+  font-size: 11px;
+}
+.dead .face,
+.dead section,
+.dead .blood {
+  animation-delay: 0.24s;
+}
+.dead .face {
+  animation-name: tremor, appear;
+  animation-duration: 0.104s, 0.25s;
+  animation-fill-mode: both;
+  animation-iteration-count: infinite, 1;
+}
+body:has(.nightOps) .note {
+  bottom: calc(148px + env(safe-area-inset-bottom));
+  padding: 7px 13px;
+  font-size: 13px;
+  pointer-events: none;
+}
+@media (max-height: 530px) {
+  .home:has(.secret) .hero {
+    left: 4vw;
+    top: 49%;
+    width: 282px;
+    transform: translateY(-50%);
+    text-align: center;
+  }
+  .home:has(.secret) .hero h1 {
+    font-size: min(22svh, 105px);
+  }
+  .home:has(.secret) .word {
+    font-size: min(5svh, 24px);
+  }
+  .home:has(.secret) .eyebrow {
+    display: none;
+  }
+  .hero:has(.secret) .start {
+    position: relative;
+    left: auto;
+    top: auto;
+    margin-top: 4%;
+    height: 42px;
+    min-height: 42px;
+    width: 91%;
+    font-size: 16px;
+    transform: skew(-10deg);
+  }
+  .secret {
+    width: 100%;
+    margin: 8px 0 0;
+    padding: 5px;
+    gap: 9px;
+  }
+  .secret label {
+    font-size: 12px;
+  }
+  .rattle {
+    padding: 7px 11px;
+  }
+  .lastWarning h2 {
+    font-size: min(9vw, 18svh);
+    margin: 6px 0;
+  }
+}
+@media (max-width: 630px) and (max-height: 530px) {
+  .nightOps .controls,
+  .weapons {
+    gap: 2px;
+    padding: 3px;
+  }
+  .nightOps .controls > *,
+  .weapons button {
+    font-size: 11px;
+    min-width: 28px;
+    padding: 7px;
+  }
+}

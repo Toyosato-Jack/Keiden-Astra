@@ -325,7 +325,7 @@ export function simulation(P) {
   });
   function tick() {
     time += 0.05;
-    let ranked = [...cars].sort((a, b) => b.d - a.d);
+    let ranked = cars.filter((x) => !x.out).sort((a, b) => b.d - a.d);
     for (let x of ranked) {
       if (x.end) {
         x.vv = 100;
@@ -414,9 +414,11 @@ export function simulation(P) {
       return time;
     },
     rank: () =>
-      [...cars].sort((a, b) =>
-        a.end || b.end ? (a.end || 1e6) - (b.end || 1e6) : b.d - a.d,
-      ),
+      cars
+        .filter((x) => !x.out)
+        .sort((a, b) =>
+          a.end || b.end ? (a.end || 1e6) - (b.end || 1e6) : b.d - a.d,
+        ),
   };
 }
 
@@ -441,6 +443,7 @@ export function animationState(sim) {
         b.vv = a.vv;
         b.pass = a.pass;
         b.end = a.end;
+        b.out = a.out;
       }
     },
   };

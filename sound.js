@@ -1,3 +1,5 @@
+import g1Music from "./g1.mp3";
+import regularMusic from "./race.mp3";
 export function sound() {
   let c = new (window.AudioContext || window.webkitAudioContext)(),
     master = c.createGain(),
@@ -81,7 +83,72 @@ export function sound() {
     }
     note(0, 3, 0.073);
   }
+  const music = new Map();
+  let current = null;
+  function stopMusic() {
+    current?.stop();
+    current = null;
+  }
   return {
+    resume() {
+      c.resume();
+    },
+    prepare(g1) {
+      c.resume();
+      if (!music.has(g1))
+        music.set(
+          g1,
+          fetch(g1 ? g1Music : regularMusic)
+            .then((r) => r.arrayBuffer())
+            .then((data) => c.decodeAudioData(data))
+            .catch(() => null),
+        );
+      return music.get(g1);
+    },
+    fanfare(buffer) {
+      stopMusic();
+      window.speechSynthesis?.cancel();
+      if (!buffer) {
+        song([392, 523, 659, 784, 659, 784, 1046]);
+        return;
+      }
+      current = c.createBufferSource();
+      current.buffer = buffer;
+      current.connect(master);
+      current.start();
+    },
+    coin() {
+      c.resume();
+      note(1318, 0.38, 0.27);
+      note(2636, 0.16, 0.089);
+      note(1976, 0.57, 0.24, 0.085);
+      note(3951, 0.28, 0.062, 0.085);
+      note(0, 0.045, 0.05);
+    },
+    count(i) {
+      note(i ? 690 : 1380, i ? 0.18 : 0.44, 0.17);
+    },
+    boom() {
+      note(0, 1.3, 0.56);
+      note(157, 1.2, 0.54, 0, 25);
+      note(0, 0.57, 0.28, 0.12);
+      note(84, 1.9, 0.3, 0.08, 26);
+    },
+    fear() {
+      stands(3);
+      note(47, 4, 0.48, 0, 21);
+      note(156, 3.5, 0.15, 0.1, 33);
+    },
+    stop() {
+      stopMusic();
+      window.speechSynthesis?.cancel();
+      for (const v of voices) {
+        v.o.stop();
+        v.n.stop();
+      }
+      voices = [];
+      echo.gain.value = 0;
+    },
     mute(v) {
       silent = v;
       master.gain.value = v ? 0 : 0.49;
@@ -91,9 +158,8 @@ export function sound() {
       c.resume();
       last = 0;
       won = false;
-      song([523, 659, 784, 1046, 784]);
-      note(370, 1, 0.17, 0.85);
-      note(494, 1, 0.13, 0.85);
+      stopMusic();
+      this.count(0);
       voices = Array.from({ length: 10 }, () => {
         let o = c.createOscillator(),
           a = c.createGain(),
@@ -121,7 +187,7 @@ export function sound() {
       voices.forEach(({ o, a, p, filter }, i) => {
         let pos = loc[i],
           car = S.cars[i],
-          v = car.vv;
+          v = car.out ? 0 : car.vv;
         a.gain.setTargetAtTime(
           ((x === car ? 0.055 : 0.021) * Math.min(1, v / 6)) /
             (1 + pos.length() / 45),
@@ -158,12 +224,12 @@ export function sound() {
       for (let i = 0; i < 15; i++)
         note(590 + Math.random() * 300, 1.55, 0.04, Math.random() * 0.38, 1070);
     },
-    say(text) {
+    say(text, arrival = 0) {
+      if (arrival === 1) window.speechSynthesis?.cancel();
       if (
         silent ||
         !window.speechSynthesis ||
-        speechSynthesis.speaking ||
-        speechSynthesis.pending
+        (!arrival && (speechSynthesis.speaking || speechSynthesis.pending))
       )
         return;
       let a = new SpeechSynthesisUtterance(text);
@@ -179,9 +245,10 @@ export function sound() {
           ) || null;
       speechSynthesis.speak(a);
     },
-    end(alerts = 0) {
+    end(alerts = 0, preserve = false) {
+      stopMusic();
       stands(alerts);
-      window.speechSynthesis?.cancel();
+      if (!preserve) window.speechSynthesis?.cancel();
       voices.forEach(({ o, n }) => {
         o.stop();
         n.stop();
