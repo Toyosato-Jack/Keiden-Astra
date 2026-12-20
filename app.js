@@ -51,6 +51,7 @@ import {
   inside,
 } from "./engine.js";
 import { world } from "./world.js";
+import { raceCalls } from "./broadcast.js";
 import { sound } from "./sound.js";
 const $ = (id) => document.getElementById(id),
   app = $("app"),
@@ -147,6 +148,9 @@ function home() {
   P = G.list[G.i];
   app.innerHTML = `<div class="home"><header>${brand}${tools()}</header><div class="hero"><h1>競電</h1><div class="word">KEIDEN</div><div class="eyebrow">ギャンブルモード　／　鉄道レース</div>${btn("<span>" + "電券を買う" + ico('<path d="m5 5 7 7-7 7m8-14 7 7-7 7" stroke-width="3"/>') + "</span>", "open", "start")}${gate()}</div><footer><div class="flex"><i class="dot"></i><small>${G.result ? "RESULT" : "NEXT RACE"}</small><span class="race">${G.r}R</span><i class="divider"></i>${courses[P.c]}</div><div class="flex"><small>BALANCE</small>所持金 <span class="race">${yen(G.money)}</span></div></footer></div>`;
 }
+dlg.addEventListener("close", () => {
+  if (!live && !dlg.open && $("voiceCredit")) audio?.stopCommentary();
+});
 function modal(h) {
   dlg.innerHTML = h + btn("閉じる", "close", "full");
   dlg.showModal();
@@ -171,7 +175,7 @@ function paddock() {
   rankPopularity(P, M);
   app.innerHTML =
     head() +
-    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><b>${names[x.id]}</b></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${gridSlot(P.seed, x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><h3>電券マークシート</h3><div id="sheet"></div><div id="bought"></div></section></div></main>`;
+    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><button class="voiceDetails" aria-haspopup="dialog">${names[x.id]}</button></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${gridSlot(P.seed, x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><h3>電券マークシート</h3><div id="sheet"></div><div id="bought"></div></section></div></main>`;
   sheet();
   $("bought").innerHTML = slips();
 }
@@ -622,7 +626,7 @@ function openJob() {
     "</div></main>";
   if (job.charged) toast("賠償済みのため依頼の編成は脱落");
 }
-function missionResults(order) {
+function missionResults(order, natural) {
   lossImage = null;
   const won = order[0]?.n === job.client;
   const delta = bill(G, job, won),
@@ -644,7 +648,7 @@ function missionResults(order) {
     ? "的中報酬 ＋" + yen(change)
     : "賠償 −" + yen(-change) + (delta === 0 ? "（精算済み）" : "");
   release();
-  audio?.end(0, true);
+  audio?.end(0, natural);
   app.innerHTML = `<header>${brand}<div class="flex">${yen(G.money)}${tools()}</div></header><main class="assignment"><section class="panel pad"><small>暗殺モード ／ 第${job.r}R</small><h2 class="${won ? "gold" : "scarlet"}">${won ? "依頼成功" : "依頼失敗"}　${description}</h2><p>依頼者の電券　単勝 ${num(job.client)} ${yen(job.stake)}　払戻 ${yen(won ? job.dividend : 0)}</p>
  <table>${join(entries, (x, i) => `<tr><td>${x.out ? "脱落" : i + 1 + "着"}</td><td>${num(x.n)}</td><td class="left">${names[x.id]}</td><td>${x.out ? "—" : x.end.toFixed(2) + "秒"}</td></tr>`)}</table>
  <div class="actions">${btn("タイトル", "home")}${btn("共有", "darkshare")}${btn("次のレースへ ▸", "brief", "primary")}</div></section></main>`;
@@ -898,7 +902,7 @@ async function prepareStart() {
     grand = grade(job?.r ?? G.r);
   try {
     const [buffer, models] = await Promise.all([
-      audio?.prepare(grand),
+      audio?.prepare(grand, P.trains),
       job ? loadDrivers() : null,
     ]);
     if (!button.isConnected || source !== job) return;
@@ -964,12 +968,11 @@ function start(buffer, grand) {
     ready = true;
     prepared = v;
   });
+  const commentary = raceCalls();
   let running = false;
   if (mission) controls();
   let before = performance.now(),
     acc = 0,
-    last = -10,
-    leader = 0,
     alarm = false,
     update = -1;
   function loop(now) {
@@ -1104,23 +1107,12 @@ function start(buffer, grand) {
         .slice(0, 3)
         .map((v, i) => i + 1 + "着 " + names[v.id])
         .join(" ／ ");
-    if (!said && (tm - last > 7 || (leader !== a.n && tm - last > 3))) {
-      const msg =
-        tm < 2
-          ? "各編成、一斉に発車しました！"
-          : names[a.id] +
-            (rem < 320
-              ? "、最後の直線、逃げ切れるか！"
-              : leader !== a.n
-                ? "、先頭に躍り出た！"
-                : a.wait > 0
-                  ? "、指定駅に停車中です。"
-                  : "が先頭。" +
-                    (rank[1] ? "続くのは" + names[rank[1].id] + "。" : ""));
-      $("caption").textContent = msg;
-      audio?.say(msg);
-      last = tm;
-      leader = a.n;
+    if (!said && !audio?.speaking()) {
+      const lines = commentary(rank, tm, D, rem, speed);
+      if (lines) {
+        $("caption").textContent = lines.join("");
+        audio?.say(lines);
+      }
     }
     if (rank.every((v) => v.end)) finish(true);
     else requestAnimationFrame(loop);
@@ -1131,7 +1123,7 @@ function finish(natural = false) {
   if (!live || mission?.cut) return;
   while (!S.cars.every((x) => x.end || x.out)) S.tick();
   if (job) {
-    missionResults(S.rank());
+    missionResults(S.rank(), natural);
     return;
   }
   settle(G, M, S.rank());
@@ -1203,6 +1195,7 @@ document.addEventListener("click", async (e) => {
       }
       break;
     case "brief":
+      audio?.stopCommentary();
       challenge(5);
       break;
     case "rate":
@@ -1255,6 +1248,7 @@ document.addEventListener("click", async (e) => {
       centerView();
       break;
     case "home":
+      audio?.stopCommentary();
       home();
       break;
     case "mute":
@@ -1266,12 +1260,12 @@ document.addEventListener("click", async (e) => {
     case "help":
       if (job) {
         modal(
-          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>",
+          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p><small>実況音声　VOICEVOX Nemo（男声3）</small>",
         );
         break;
       }
       modal(
-        "<h2>競電の遊び方</h2><p>5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は端末に依存。</small>",
+        "<h2>競電の遊び方</h2><p>5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>",
       );
       break;
     case "close":
@@ -1285,6 +1279,13 @@ document.addEventListener("click", async (e) => {
         );
       else G.result ? results() : paddock();
       break;
+    case "sample": {
+      const played = await audio?.preview(i, j === 1);
+      if (played === false && dlg.open && b.isConnected)
+        $("voiceCredit").textContent =
+          "再生できません。実況音声　VOICEVOX Nemo（男声3）";
+      break;
+    }
     case "info": {
       let x = P.trains[i - 1];
       modal(
@@ -1325,6 +1326,12 @@ document.addEventListener("click", async (e) => {
           ) +
           "停車順　" +
           x.stop.map((v) => stations[P.c][v]).join(" → ") +
+          '<div class="actions">' +
+          btn("▶ 編成名を聞く", "sample " + x.id + " 0", "", muted) +
+          btn("▶ ゴール実況", "sample " + x.id + " 1", "", muted) +
+          '</div><small id="voiceCredit">実況音声　VOICEVOX Nemo（男声3）' +
+          (muted ? "　音声OFF" : "") +
+          "</small>" +
           btn("3Dで車両を見る　›", "showCar " + (x.n - 1), "primary full"),
       );
       break;
@@ -1440,7 +1447,7 @@ document.addEventListener("click", async (e) => {
       break;
     case "go":
       if (job) prepareStart();
-      else start(audio?.prepare(grade(G.r)), grade(G.r));
+      else start(audio?.prepare(grade(G.r), P.trains), grade(G.r));
       break;
     case "follow":
       if (S.cars[i - 1].out) break;
@@ -1456,6 +1463,7 @@ document.addEventListener("click", async (e) => {
       finish();
       break;
     case "restart":
+      audio?.stopCommentary();
       dlg.close();
       job = null;
       fresh();
@@ -1464,6 +1472,7 @@ document.addEventListener("click", async (e) => {
       paddock();
       break;
     case "next":
+      audio?.stopCommentary();
       scrollTo(0, 0);
       G.r++;
       G.bets = [];

@@ -1,3 +1,4 @@
+import { createBroadcast } from "./broadcast.js";
 import g1Music from "./g1.mp3";
 import regularMusic from "./race.mp3";
 import requiemMusic from "./requiem.mp3";
@@ -11,7 +12,10 @@ export function sound() {
     last = 0,
     won = false;
   master.gain.value = 0.49;
-  master.connect(c.destination);
+  const effects = c.createGain();
+  master.connect(effects);
+  effects.connect(c.destination);
+  const broadcast = createBroadcast(c, effects);
   delay.delayTime.value = 0.19;
   delay.connect(echo);
   echo.connect(master);
@@ -106,9 +110,13 @@ export function sound() {
     resume() {
       c.resume();
     },
-    prepare(g1) {
+    async prepare(g1, trains) {
       c.resume();
-      return loadTrack(g1 ? g1Music : regularMusic);
+      const [track] = await Promise.all([
+        loadTrack(g1 ? g1Music : regularMusic),
+        broadcast.prepare(trains),
+      ]);
+      return track;
     },
     prepareRequiem() {
       return loadTrack(requiemMusic);
@@ -126,14 +134,8 @@ export function sound() {
       };
     },
     fanfare(buffer) {
-      // ↓ 追加：ジェスチャー内で speechSynthesis をアンロック
-      if (window.speechSynthesis && !silent) {
-        const unlock = new SpeechSynthesisUtterance(" ");
-        unlock.volume = 0
-        speechSynthesis.speak(unlock);
-      }
       stopMusic();
-      window.speechSynthesis?.cancel();
+      broadcast.stop();
       if (!buffer) {
         song([392, 523, 659, 784, 659, 784, 1046]);
         return;
@@ -186,7 +188,7 @@ export function sound() {
     },
     stop() {
       stopMusic();
-      window.speechSynthesis?.cancel();
+      broadcast.stop();
       for (const v of voices) {
         v.o.stop();
         v.n.stop();
@@ -197,7 +199,8 @@ export function sound() {
     mute(v) {
       silent = v;
       master.gain.value = v ? 0 : 0.49;
-      if (v) window.speechSynthesis?.cancel();
+      if (v) broadcast.stop();
+      else c.resume();
     },
     race() {
       c.resume();
@@ -269,31 +272,20 @@ export function sound() {
       for (let i = 0; i < 15; i++)
         note(590 + Math.random() * 300, 1.55, 0.04, Math.random() * 0.38, 1070);
     },
-    say(text, arrival = 0) {
-      if (arrival === 1) window.speechSynthesis?.cancel();
-      if (
-        silent ||
-        !window.speechSynthesis ||
-        (!arrival && (speechSynthesis.speaking || speechSynthesis.pending))
-      )
-        return;
-      let a = new SpeechSynthesisUtterance(text);
-      a.lang = "ja-JP";
-      a.pitch = 0.81;
-      a.rate = 1.1;
-      a.voice =
-        speechSynthesis
-          .getVoices()
-          .find(
-            (v) =>
-              v.lang.startsWith("ja") && /Keita|Ichiro|Otoya|男性/.test(v.name),
-          ) || null;
-      speechSynthesis.speak(a);
+    speaking: broadcast.busy,
+    say(lines, arrival = 0) {
+      if (!silent) return broadcast.say(lines, arrival);
     },
+    preview(id, race) {
+      if (silent) return false;
+      c.resume();
+      return broadcast.preview(id, race);
+    },
+    stopCommentary: broadcast.stop,
     end(alerts = 0, preserve = false) {
       stopMusic();
       stands(alerts);
-      if (!preserve) window.speechSynthesis?.cancel();
+      if (!preserve) broadcast.stop();
       voices.forEach(({ o, n }) => {
         o.stop();
         n.stop();

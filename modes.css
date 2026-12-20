@@ -1077,3 +1077,20 @@ main.lossScreen {
     display: none;
   }
 }
+
+/* Keep the roster's name a native tap and keyboard target on WebKit. */
+.voiceDetails {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 0;
+  margin: -7px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  white-space: nowrap;
+}
+.voiceDetails:hover,
+.voiceDetails:focus-visible {
+  color: #ffcf6a;
+}
