@@ -280,8 +280,15 @@ export function gridSlot(seed, n) {
   return { row: Math.floor(i / 2), side: i % 2 ? 1 : -1 };
 }
 export function laneAt(x, d) {
+  if (x.express) return x.side * 0.5;
+  if (x.markers.length === 2)
+    return (
+      x.side * (0.5 + offsetAt(d - x.markers[0]) + offsetAt(d - x.markers[1]))
+    );
+  const i = Math.floor(d / x.loop);
   return (
-    x.side * (0.5 + offsetAt(d - x.markers[0]) + offsetAt(d - x.markers[1]))
+    x.side *
+    (0.5 + (i >= 0 && i < x.markers.length ? offsetAt(d - x.markers[i]) : 0))
   );
 }
 const GAP = 56;
@@ -289,7 +296,7 @@ const GAP = 56;
 // Guard both switches until the preceding rear car has cleared them.
 function advanceLimit(x, other) {
   let limit = other.d - GAP;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < x.markers.length; i++) {
     if (x.markers[i] === other.markers[i]) continue;
     for (const marker of [x.markers[i], other.markers[i]]) {
       const start = marker + turnout.open,
@@ -300,19 +307,29 @@ function advanceLimit(x, other) {
   return limit;
 }
 export function simulation(P) {
-  let { c, w } = P,
+  let { c, w, laps = 2 } = P,
     L = length(c),
     r = rand(P.seed + 225),
     grip = [1, 0.99, 0.93, 0.85][w],
     time = 0;
   let cars = P.trains.map((x) => {
     const { row, side } = gridSlot(P.seed, x.n);
+    const stop =
+      laps === 2
+        ? x.stop
+        : Array.from({ length: laps }, (_, i) =>
+            i < 2 ? x.stop[i] : (x.stop[i % 2] + Math.floor(i / 2)) % 4,
+          );
+    const express = P.last?.idol === x.n;
     return {
       ...x,
       d: -row * 58,
       side,
       row,
-      markers: x.stop.map((idx, lap) => (lap + stops[idx]) * L),
+      loop: L,
+      stop,
+      express,
+      markers: stop.map((idx, lap) => (lap + stops[idx]) * L),
       state: "発車待ち",
       lane: side * 0.5,
       vv: 0,
@@ -332,10 +349,20 @@ export function simulation(P) {
         x.d += x.vv * 0.05;
         continue;
       }
+      if (x.express) {
+        x.vv = 300 / 3.6;
+        x.state = "特別通過";
+        const left = L * laps - x.d;
+        if (left <= x.vv * 0.05) x.end = time - 0.05 + left / x.vv;
+        x.d += x.vv * 0.05;
+        x.lap = Math.max(0, Math.floor(x.d / L));
+        continue;
+      }
       let u = (((x.d / L) % 1) + 1) % 1,
         turn = Math.abs((u % 0.5) * L - L / 4) < (L / 2 - straight(c)) / 2,
-        remaining = 2 * L - x.d,
-        stop = x.lap < 2 ? (x.lap + stops[x.stop[x.lap]]) * L - x.d : Infinity,
+        remaining = laps * L - x.d,
+        stop =
+          x.lap < laps ? (x.lap + stops[x.stop[x.lap]]) * L - x.d : Infinity,
         accel = (2.6 + (x.a - 60) * 0.125) * grip,
         brake = 8 * grip,
         max =
@@ -343,7 +370,7 @@ export function simulation(P) {
           (turn ? 0.63 + x.b * 0.0037 : 1) *
           x.luck *
           (0.68 + x.form * 0.002 + x.fit * 0.002) *
-          (1 - ((100 - x.h) * 0.003 * x.d) / L) *
+          (1 - ((100 - x.h) * 0.003 * x.d) / ((L * laps) / 2)) *
           grip;
       if (inside(c, u)) max *= 0.6 + x.fit * 0.0047;
       if (remaining < 310) max *= 1 + x.s * 0.0024;
@@ -368,6 +395,7 @@ export function simulation(P) {
       for (const other of ranked) {
         if (
           other === x ||
+          other.express ||
           other.side !== x.side ||
           other.d < x.d ||
           other.d - x.d > 420

@@ -13,7 +13,7 @@ export function raceCalls() {
     duel = false,
     pairs = 0,
     passes = 0;
-  return function call(rank, time, distance, remaining, speed) {
+  return function call(rank, time, distance, remaining, speed, laps = 2) {
     const [a, b] = rank;
     if (!a || a.end) return;
     const name = names[a.id],
@@ -49,8 +49,8 @@ export function raceCalls() {
       six = true;
       lines = ["残り六百メートル、勝負どころです！"];
     } else if (
-      remaining <= distance / 2 &&
-      remaining > distance / 2 - 150 &&
+      remaining <= distance / laps &&
+      remaining > distance / laps - 150 &&
       !lap
     ) {
       lap = true;

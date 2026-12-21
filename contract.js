@@ -7,13 +7,13 @@ import {
   names,
   gridSlot,
 } from "./engine.js";
-export function makeContract(seed, r) {
+export function makeContract(seed, r, fixedStake) {
   const p = program(seed, r),
     random = rand(seed + 742),
     client = 1 + Math.floor(random() * 10);
   const candidates = p.trains.filter((x) => x.n !== client);
   const idol = candidates[Math.floor(random() * candidates.length)].n;
-  const stake = (5 + Math.floor(random() * 16)) * 10000;
+  const stake = fixedStake ?? (5 + Math.floor(random() * 16)) * 10000;
   const m = market({
     list: [p, p, p, p, p],
     bets: [{ t: 0, keys: [String(client)], unit: stake / 100 }],
@@ -72,12 +72,16 @@ export function secretVisit(storage) {
 }
 export function contractUI(job, fmt, num, btn) {
   let q = quote(job);
-  return `<section class="brief panel pad"><div class="between"><strong class="scarlet">暗殺モード</strong><small>依頼 #${job.r}</small></div>
- <h2>依頼者の電券　単勝 ${num(job.client)} ${names[job.p.trains[job.client - 1].id]}</h2><p>依頼者が ${fmt(job.stake)} を購入済み。あなたの資金からの購入はありません。</p>
- <div class="between"><b>報酬割合</b><div class="rate">${[5, 10, 20, 30].map((r) => btn(r + "%", "rate " + r, r === job.rate ? "on" : "", job.locked)).join("")}</div></div>
+  return `<section class="brief panel pad"><div class="between"><strong class="scarlet corrupt">暗殺モード</strong><small>依頼 #${job.r}</small></div>
+ <h2>依頼者の電券　単勝 ${num(job.client)} ${names[job.p.trains[job.client - 1].id]}</h2><p>依頼者が ${job.last ? "5000兆円" : fmt(job.stake)} を購入済み。あなたの資金からの購入はありません。</p>
+ ${
+   job.last
+     ? '<div class="finalRules"><b>G1　／　20周</b><p>♥ は時速300kmで走行。バレバレメーターは0固定。♥ の入線で次の依頼へ。</p><p>依頼車に命中すると、集めたメッセージを含む競電の全記録が消えます。</p></div>'
+     : `<div class="between"><b>報酬割合</b><div class="rate">${[5, 10, 20, 30].map((r) => btn(r + "%", "rate " + r, r === job.rate ? "on" : "", job.locked)).join("")}</div></div>
  <div class="terms"><div>的中報酬<strong class="gold">＋${fmt(q.bonus)}</strong></div><div>失敗時の賠償<strong class="scarlet">−${fmt(q.fine)}</strong></div></div>
- <p>依頼の編成を１着に。依頼車への命中は即時に賠償。残高ゼロで終了。同じ依頼での二重請求はありません。<b class="heart"> ♥ </b>は現役アイドル。命中で両モードの所持金と記録を全消去。</p>
- <small>観客席でドラッグして照準を合わせ、構えて発射。隠れるとバレバレメーターが下がります。</small>
+ <p>依頼の編成を１着に。依頼車への命中は即時に賠償。残高ゼロで終了。同じ依頼での二重請求はありません。<b class="heart"> ♥ </b>は現役アイドル。命中で両モードの所持金とレース記録を消去。</p>
+ <small>観客席でドラッグして照準を合わせ、構えて発射。隠れるとバレバレメーターが下がります。</small>`
+ }
  </section><section class="panel pad"><h3>出走表</h3><table class="contractTable"><tr><th>車番</th><th class="left">編成名</th><th>アイドル</th><th>人気</th><th>発車列</th></tr>
  ${job.p.trains.map((x) => `<tr class="${x.n === job.client ? "clientRow" : ""}"><td>${num(x.n)}</td><td class="left">${names[x.id]}${x.n === job.client ? ' <b class="gold">依頼</b>' : ""}</td><td class="heart">${x.n === job.idol ? "♥" : ""}</td><td>${x.pop}</td><td>${gridSlot(job.p.seed, x.n).row + 1}</td></tr>`).join("")}</table></section>`;
 }

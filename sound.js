@@ -174,9 +174,9 @@ export function sound() {
     },
     prepareEnding(index) {
       return {
-        scream: loadTrack(scream),
-        shout: loadTrack(shout),
-        line: loadTrack(lines[index]),
+        scream: index === null ? Promise.resolve(null) : loadTrack(scream),
+        shout: index === null ? null : loadTrack(shout),
+        line: index === null ? null : loadTrack(lines[index]),
         score: loadTrack(requiemMusic),
       };
     },
@@ -192,7 +192,7 @@ export function sound() {
         source.disconnect();
       };
     },
-    fanfare(buffer) {
+    fanfare(buffer, distorted = false) {
       stopMusic();
       broadcast.stop();
       if (!buffer) {
@@ -201,8 +201,71 @@ export function sound() {
       }
       current = c.createBufferSource();
       current.buffer = buffer;
-      current.connect(master);
+      if (distorted) {
+        // Keep the playhead at the normal rate so the cut to the countdown is exact.
+        const shaper = c.createWaveShaper(),
+          tone = c.createBiquadFilter(),
+          mix = c.createGain();
+        shaper.curve = Float32Array.from(
+          { length: 1024 },
+          (_, i) =>
+            0.62 * Math.tanh((i / 512 - 1) * 4) + 0.16 * Math.sin(i * 0.042),
+        );
+        tone.type = "bandpass";
+        tone.Q.value = 0.9;
+        mix.gain.value = 0.82;
+        for (let i = 0; i < buffer.duration * 8; i++)
+          tone.frequency.setValueAtTime(
+            [435, 2700, 942, 3900, 647, 1640, 302, 4880][
+              (i * 7 + Math.floor(i / 4)) % 8
+            ],
+            c.currentTime + i / 8,
+          );
+        current.connect(shaper).connect(tone).connect(mix).connect(master);
+        const ring = c.createOscillator(),
+          crush = c.createGain();
+        crush.gain.value = 0.19;
+        ring.type = "triangle";
+        ring.frequency.value = 121;
+        current.connect(crush).connect(master);
+        ring.connect(crush.gain);
+        ring.start();
+        ring.stop(c.currentTime + buffer.duration);
+      } else current.connect(master);
       current.start();
+    },
+    spectacle(t, collapse) {
+      if (silent) return;
+      if (collapse) {
+        if ([2, 6, 7, 8].includes(t)) this.boom(0.9);
+        if (t === 0 || t === 3 || t === 6) {
+          note(41, 3, 0.35, 0, 19);
+          note(0, 3, 0.11);
+        }
+        return;
+      }
+      if (t < 10) {
+        note(62 + t * 3, 1.2, 0.15, 0, 31);
+        note(0, 0.35, 0.045);
+        note(310 + t * t * 3, 1.4, 0.028, 0, 450 + t * t * 6);
+        return;
+      }
+      if ([10, 20, 24, 29].includes(t)) {
+        this.boom();
+        note(100, 1.9, 0.39, 0, 24);
+      }
+      if (t < 30) {
+        for (let i = 0; i < 8; i++) {
+          const q = [392, 494, 587, 784, 988, 1175, 1568, 1976][(i + t) % 8];
+          note(q, 0.23, 0.065, i * 0.125, q * 1.015);
+          note(q * 0.5, 0.41, 0.071, i * 0.125);
+        }
+        note(147, 1, 0.12, 0, 294);
+      } else if (t % 2 === 0) {
+        const f = [196, 164.81, 130.81, 146.83, 196][(t - 30) / 2];
+        for (const k of [1, 1.5, 2, 2.5, 3, 4])
+          note(f * k, 3, 0.093, 0, f * k * 1.004);
+      }
     },
     coin() {
       c.resume();

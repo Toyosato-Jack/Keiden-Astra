@@ -1,3 +1,4 @@
+import { furnace } from "./fire.js";
 import { finale, flightAt, impactAt, poolAt, smooth } from "./ending.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -196,7 +197,7 @@ function burst(scene, cam, texture, point) {
 // field keeps the older contours still as the pool spreads around the torso.
 function bloodPool() {
   const material = new T.ShaderMaterial({
-    uniforms: { extent: { value: 0 } },
+    uniforms: { extent: { value: 0 }, prism: { value: -1 } },
     transparent: true,
     depthWrite: false,
     vertexShader: `
@@ -207,7 +208,7 @@ function bloodPool() {
       }`,
     fragmentShader: `
       varying vec2 vUv;
-      uniform float extent;
+      uniform float extent, prism;
       void main(){
         vec2 p=(vUv-.5)*2.6;
         float ripple=sin(47.*p.x+17.*p.y)*sin(51.*p.y-9.*p.x);
@@ -224,6 +225,10 @@ function bloodPool() {
         float glint=(1.-smoothstep(.0,.023,abs(depth-.016)))*
           smoothstep(.25,.98,sin(p.x*13.+p.y*10.));
         ink *= .84+.066*ripple+.09*sin(p.x*9.+p.y*5.);
+        if(prism>=0.){
+        vec3 bands=.5+.5*cos(6.283*(vec3(0.,.666,.333)+d*1.3+p.x*.48+p.y*.23+prism*.075));
+        ink=bands*bands*1.37+vec3(.014,.003,.009);
+        }
         gl_FragColor=vec4(ink+glint*vec3(.16,.042,.034),.97*smoothstep(-edge,edge,depth));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -281,6 +286,7 @@ function landingSurface(point) {
 
 export function makeStage({ scene, cam, dyn, path, batches, mission }) {
   const texture = plumeTexture();
+  const inferno = mission.last ? furnace(scene, dyn, mission, cam) : null;
   const actor = dyn.find((o) => o.j === 0 && o.x.n === mission.idol);
   const [seat, down] = mission.models.map((x) => x.clone(true));
   // glTF faces +Z, rolling stock +X. Both use metres.
@@ -430,6 +436,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
   function camera(now, pos, target) {
     const cut = mission.cut,
       t = cut?.t ?? 0;
+    inferno?.draw(cut?.type === "idol" ? cut.startedAt + 1000 * t : now);
     rig.position.copy(actor.car.position);
     rig.quaternion.copy(actor.car.quaternion);
     rig.visible = !actor.car.hide && actor.car.dist < 75;
@@ -479,6 +486,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       pool.rotation.set(-Math.PI / 2, angle, 0, "YXZ");
       pool.position.set(-0.24, -0.0035, 0.02).applyAxisAngle(vertical, angle);
       pool.material.uniforms.extent.value = poolAt(t);
+      if (mission.last) pool.material.uniforms.prism.value = t;
     }
     const drift = cut.reduced ? 0 : smooth(hold);
     const rise = portrait ? 0.68 : 0.21,
@@ -520,6 +528,15 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
   return {
     camera,
     pick: () => pickTrain(cam, dyn),
+    launch: (id, now) => inferno?.launch(id, now),
+    catastrophe(wave) {
+      const point = path(
+        -((wave * 13) % 106) + 5,
+        Math.cos(wave * 1.55) * 1.9,
+        2 + (wave % 4),
+      ).pos;
+      blasts.push(burst(scene, cam, texture, point));
+    },
     explode(point) {
       blasts.push(burst(scene, cam, texture, point));
     },
@@ -527,6 +544,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       blasts = blasts.filter((f) => f(now / 1000));
     },
     dispose() {
+      inferno?.dispose();
       texture.dispose();
       blasts.forEach((f) => f(Infinity));
       const materials = new Set();

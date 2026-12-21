@@ -109,7 +109,10 @@ export function readCollection(storage) {
   const hits = Number.isSafeInteger(data?.hits)
     ? Math.max(data.hits, seen.length)
     : seen.length;
-  return { seen, hits };
+  const record = { seen, hits };
+  if (seen.length === memories.length - 1 && [1, 2].includes(data?.turns))
+    record.turns = data.turns;
+  return record;
 }
 function drawLine(seen, random) {
   const pool = memories.map((_, i) => i).filter((i) => !seen.includes(i + 1));
@@ -120,11 +123,14 @@ function drawLine(seen, random) {
 export function countAttack(cut, storage, random = Math.random) {
   const record = readCollection(storage);
   record.hits++;
-  cut.line = drawLine(record.seen, random);
+  cut.silent = record.seen.length === memories.length - 1 && !cut.last;
+  cut.line = cut.silent ? null : drawLine(record.seen, random);
+  cut.remaining = memories.length - record.seen.length;
   cut.collection = record;
   if (storage) storage.setItem(collectionKey, JSON.stringify(record));
 }
 export function revealLine(cut, storage) {
+  if (cut.silent) return;
   const saved = readCollection(storage);
   const { seen, hits } = cut.collection;
   const record = {
@@ -215,6 +221,7 @@ async function playCard(animations, audio, buffer, duration, lead = 0) {
 
 // Only decode the chosen reply. The caption and the voice use the same draw.
 export async function playEpilogue(host, audio, cut) {
+  if (cut.silent) return playEndCard(host, audio, cut.tracks?.score);
   const shout = await cut.tracks?.shout;
   const shoutTime = Math.max(3200, Math.ceil((shout?.duration ?? 0) * 1000));
   host.innerHTML =
@@ -264,9 +271,12 @@ export async function playEpilogue(host, audio, cut) {
 
   if (cut.reveal) await revealed;
   if (cut.remaining === 0) return;
+  return playEndCard(host, audio, cut.tracks?.score);
+}
+export async function playEndCard(host, audio, score) {
   const lastLine = "全データを消しました・・・";
   const duration = 10_000;
-  const buffer = await cut.tracks?.score;
+  const buffer = await score;
   host.innerHTML =
     '<section class="epilogue"><div><b>完</b><p></p></div></section>';
   const ink = host.querySelector(".epilogue > div");

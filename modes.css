@@ -1434,3 +1434,368 @@ main.lossScreen {
     animation: none;
   }
 }
+
+/* Hidden routes */
+.markHead h3 {
+  margin: 0;
+}
+.markHead {
+  margin-bottom: 14px;
+  gap: 5px;
+}
+.rescue,
+.reversal .primary {
+  color: white;
+  background: linear-gradient(117deg, #351057, #8134c5, #560e92);
+  border: 1px solid #cc8aff;
+  box-shadow: 0 0 14px #8f22dd5e;
+}
+.rescue {
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+.reversal small {
+  color: #c897ff;
+}
+.reversal.lastWarning h2 {
+  color: #ce78ff;
+  text-shadow:
+    0 0 18px #8400c7,
+    2px 4px #200032;
+  overflow-wrap: anywhere;
+  font-size: clamp(36px, 10vmin, 116px);
+}
+.archive {
+  padding-top: 24px;
+  margin-top: 20px;
+  border-top: 1px solid #394360;
+}
+.archive h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+}
+.archive h3 span,
+.archive li b {
+  font: 20px race;
+  color: #efa6ca;
+}
+.archive ol {
+  list-style: none;
+  margin: 14px 0;
+  padding: 0;
+}
+.archive li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 10px;
+  padding: 14px 4px;
+  border-top: 1px solid #ffffff1d;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.74;
+}
+.archive .unknown,
+.archive .unknown b {
+  color: #9299aa;
+}
+.archive .unknown {
+  letter-spacing: 0.16em;
+}
+.hud.parade > :not(.sendoff),
+.finalRace [data-act="skip"] {
+  display: none !important;
+}
+.hud.parade {
+  pointer-events: none;
+  overflow: hidden;
+}
+.parade .sendoff {
+  inset: auto auto max(env(safe-area-inset-bottom), 6vh) 4vw;
+  translate: 0 0;
+  min-width: min(77vw, 320px);
+  max-width: 94vw;
+  text-align: left;
+  border-top: 0;
+  border-left: 4px solid #ffd985;
+  padding: 10px 18px;
+  background: linear-gradient(98deg, #050a17ec, #0a1226d0 73%, transparent);
+  box-shadow: none;
+}
+.parade .sendoff strong,
+.parade .sendoff > div {
+  display: none;
+}
+.parade .sendoff small {
+  display: block;
+  white-space: nowrap;
+  font: clamp(14px, 2.4vmin, 22px) race;
+  letter-spacing: 0.13em;
+}
+.parade .tourName {
+  display: flex;
+  align-items: center;
+  font-size: clamp(15px, 3.4vmin, 27px);
+  gap: 10px;
+  font-weight: 900;
+  margin-top: 5px;
+  color: white;
+}
+.parade .sendoff .tourBar {
+  border-radius: 0;
+  height: 2px;
+  width: 100%;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  background: #ffc470;
+  transform: scaleX(var(--progress));
+  transform-origin: left;
+}
+.parade::before,
+.parade::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4vh;
+  background: #030408;
+}
+.parade::after {
+  top: auto;
+  bottom: 0;
+}
+.seized .hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.seized:before {
+  filter: grayscale(0.97) sepia(0.6) hue-rotate(290deg) contrast(2.1)
+    brightness(0.48);
+}
+.seized h1 {
+  filter: drop-shadow(-4px 0 #ef0042) drop-shadow(6px 0 #00d6eb);
+}
+.lastButton {
+  margin-top: 40px;
+  width: min(270px, 70vw);
+  font: 900 24px/1.8 system-ui;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  border-radius: 0;
+  background: #0b050ce8;
+  color: #ffe5ff;
+  border: 1px solid #f03b65;
+  box-shadow:
+    3px 2px #24eaea,
+    -4px -1px #ee175c;
+}
+.signalLoss,
+.signalLoss canvas,
+.signalLoss::before,
+.signalLoss::after {
+  position: fixed;
+  pointer-events: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.signalLoss {
+  z-index: 32;
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+.signalLoss canvas {
+  opacity: 0.103;
+  image-rendering: pixelated;
+}
+.signalLoss::before,
+.signalLoss::after {
+  content: "";
+}
+.signalLoss::before {
+  background: repeating-linear-gradient(
+    0deg,
+    #13183630,
+    #2c465530 1px,
+    transparent 2px,
+    transparent 4px
+  );
+}
+.signalLoss::after {
+  top: var(--tear);
+  height: 5px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #ec235c80,
+    #00daff85,
+    transparent
+  );
+  box-shadow:
+    45px 18px 1px #71efef55,
+    130px 4px 0 #ee235333;
+}
+.finalRules {
+  border-inline-start: 3px solid #ed3354;
+  padding: 10px 15px;
+  background: #290914;
+}
+.finalRules b {
+  color: #ffda80;
+  font:
+    21px race,
+    system-ui;
+}
+.finalRules p:last-child {
+  margin-bottom: 0;
+  color: #ffabc3;
+}
+.omen {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  z-index: 24;
+  animation: slam 2.15s both;
+  background: radial-gradient(#45092190, #020308da);
+  overflow: hidden;
+}
+.omen strong {
+  display: block;
+  font: clamp(40px, 13vw, 23vh)/1 race;
+  color: white;
+  text-align: center;
+  text-shadow:
+    -5px 2px #ff1043,
+    5px -3px #3bdaff,
+    0 0 24px #ff2444;
+  transform: rotate(-6deg);
+}
+.omen span {
+  display: block;
+  font: 900 0.51em/1.7 system-ui;
+}
+@keyframes slam {
+  0% {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(0.92);
+  }
+  17%,
+  69% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12) translateX(-3%);
+  }
+}
+#horror.prism .blood {
+  background: repeating-conic-gradient(
+    from 30deg,
+    #fe1745,
+    #ef840a,
+    #ede300,
+    #0bec87,
+    #1678ff,
+    #bf10ee,
+    #fe1745 100deg
+  );
+  mask-image: radial-gradient(ellipse, transparent 10%, #0009 49%, #000 76%);
+  -webkit-mask-image: radial-gradient(
+    ellipse,
+    transparent 10%,
+    #0009 49%,
+    #000 76%
+  );
+  box-shadow: inset 0 0 13vmin #280739;
+}
+.prism .blood:after {
+  mix-blend-mode: overlay;
+  filter: brightness(2.7) saturate(0.1);
+  opacity: 1;
+}
+#cinematic {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: black;
+  z-index: 35;
+  isolation: isolate;
+}
+#cinematic canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#cinematic .lastWords {
+  position: absolute;
+  bottom: max(9%, env(safe-area-inset-bottom));
+  left: 6%;
+  right: 6%;
+  color: #fff;
+  text-shadow:
+    0 2px 3px #000,
+    0 0 14px #000,
+    0 0 6px #000;
+  font:
+    600 clamp(16px, 2.9vmin, 31px)/2 "Hiragino Mincho ProN",
+    "Yu Mincho",
+    serif;
+  letter-spacing: 0.081em;
+  text-align: center;
+  text-wrap: balance;
+}
+@media (prefers-reduced-motion: reduce) {
+  .signalLoss::after {
+    display: none;
+  }
+  .signalLoss canvas {
+    opacity: 0.06;
+  }
+  .omen {
+    animation: stillOmen 2s both;
+  }
+  @keyframes stillOmen {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    18%,
+    78% {
+      opacity: 1;
+    }
+  }
+}
+.assignment .banner [data-act="go"] {
+  white-space: nowrap;
+}
+.lastGrade {
+  display: inline-block;
+  white-space: nowrap;
+  color: #ffcf65;
+  font-size: 0.87em;
+}
+@media (max-width: 510px) {
+  .lastGrade {
+    display: block;
+    margin-top: 3px;
+  }
+}
+dialog:has(.reversal.lastWarning) {
+  background: radial-gradient(#271033, #0d0116);
+}
+.reversal.lastWarning {
+  border-color: #c343ff;
+}

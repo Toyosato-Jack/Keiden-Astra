@@ -2,6 +2,7 @@
 import { chromium } from "playwright-core";
 import bin from "@sparticuz/chromium";
 import assert from "node:assert/strict";
+import { assign, finalStake } from "./last.js";
 import { makeContract, prompts } from "./contract.js";
 import {
   advance,
@@ -50,6 +51,7 @@ assert.ok(
 );
 assert.equal(memories.length, 20);
 const full = process.argv.includes("--complete");
+const silent = process.argv.includes("--silent");
 const data = new Map([[collectionKey, '{"seen":[0,21,5,5,"3"],"hits":-2}']]);
 const db = {
   getItem: (key) => data.get(key),
@@ -64,6 +66,7 @@ resetRecords(db);
 assert.deepEqual(readCollection(db), { seen: [], hits: 1 });
 for (let i = 1; i <= 20; i++) {
   const scene = newCut("idol", 0);
+  if (i === 20) scene.last = true;
   countAttack(scene, db, () => 0);
   assert.equal(scene.line, i - 1);
   revealLine(scene, db);
@@ -145,6 +148,7 @@ try {
         "IMG_5482.jpeg",
         "IMG_5484.jpeg",
         "IMG_5485.jpeg",
+        "IMG_5515.jpeg",
       ].includes(filename)
     )
       return route.abort();
@@ -205,13 +209,27 @@ try {
     }, ms);
   await p.goto("http://localhost/index.html");
   // In this draw the idol starts in the near lane, along the standard camera ray.
-  const job = makeContract(74340060, 1);
-  const initial = full ? 19 : 10;
+  const job = full
+    ? assign(
+        {},
+        {
+          getItem: () =>
+            JSON.stringify({
+              seen: Array.from({ length: 19 }, (_, i) => i + 1),
+              hits: 19,
+              turns: 2,
+            }),
+        },
+        74340060,
+      )
+    : makeContract(74340060, 1);
+  const initial = full || silent ? 19 : 10;
   await p.evaluate(
-    ({ job, initial }) => {
+    ({ job, initial, full }) => {
       localStorage["keiden.ending"] = JSON.stringify({
         seen: Array.from({ length: initial }, (_, k) => k + 1),
         hits: initial,
+        ...(full ? { turns: 2 } : {}),
       });
       const g = JSON.parse(localStorage.keiden3);
       g.history = { 3: 5 };
@@ -221,28 +239,52 @@ try {
       localStorage["keiden.title"] = "4";
       localStorage.other = "kept";
     },
-    { job, initial },
+    { job, initial, full },
   );
   await p.reload();
-  assert.equal(await p.isDisabled('[data-act="mystery"]'), true);
-  await p.evaluate(() => document.querySelector("#adult").click());
-  await click("mystery");
-  for (let i = 0; i < 6; i++) {
+  if (full) {
+    assert.equal(job.stake, finalStake);
+    assert.equal(await p.locator("#app button").count(), 1);
+    await click("returnLast");
     assert.equal(
-      await p.locator('dialog [data-act="decline"]').count(),
-      i === 5 ? 0 : 1,
+      await p.locator(".omen strong").textContent(),
+      "LAST CHANS( ◠‿◠ )",
     );
-    assert.equal(
-      await p
-        .locator("dialog " + (i === 5 ? ".dispatchBody p" : "h2"))
-        .textContent(),
-      prompts[i],
-    );
-    await click("agree " + i);
+    await click("help");
+    assert.equal(await p.locator(".archive li.read").count(), 19);
+    assert.equal(await p.locator(".archive li.unknown").count(), 1);
+    await click("close");
+    await click("home");
+    assert.equal(await p.locator("#app button").textContent(), "ラスト");
+    await p.reload();
+    await click("returnLast");
+  } else {
+    assert.equal(await p.isDisabled('[data-act="mystery"]'), true);
+    await p.evaluate(() => document.querySelector("#adult").click());
+    await click("mystery");
+    for (let i = 0; i < 6; i++) {
+      assert.equal(
+        await p.locator('dialog [data-act="decline"]').count(),
+        i === 5 ? 0 : 1,
+      );
+      assert.equal(
+        await p
+          .locator("dialog " + (i === 5 ? ".dispatchBody p" : "h2"))
+          .textContent(),
+        prompts[i],
+      );
+      await click("agree " + i);
+    }
   }
   await click("go");
   await p.waitForSelector("#watch", { state: "attached" });
   await frame(0);
+  if (full) {
+    assert.equal(await p.locator("#app button:visible").count(), 0);
+    assert.equal(await p.locator(".tourName").count(), 1);
+    await frame(12400);
+    assert.ok(await p.locator("#watch").isVisible());
+  }
   await frame(18000);
   await click("aim");
   await frame(18050);
@@ -251,14 +293,21 @@ try {
     window.clips = [];
   });
   await click("fire");
-  assert.deepEqual(
-    await p.evaluate(() => [
-      localStorage.getItem("keiden3"),
-      localStorage.getItem("keiden.title"),
-      localStorage.other,
-    ]),
-    [null, null, "kept"],
-  );
+  if (full) {
+    assert.equal(await p.locator("#horror.prism").count(), 1);
+    assert.equal(
+      await p.evaluate(() => JSON.parse(localStorage.keiden3).assignment.last),
+      true,
+    );
+  } else
+    assert.deepEqual(
+      await p.evaluate(() => [
+        localStorage.getItem("keiden3"),
+        localStorage.getItem("keiden.title"),
+        localStorage.other,
+      ]),
+      [null, null, "kept"],
+    );
   const play = (t) => frame(18050 + 1000 * t + 1);
   for (const t of [
     finale.blast,
@@ -282,33 +331,51 @@ try {
     "1",
   );
   await play(finale.end);
-  assert.equal(
-    await p.locator(".vengeanceText").textContent(),
-    "うらむぞおりゃ！",
-  );
-  await p.waitForSelector(".confession", { state: "attached" });
-  assert.equal(
-    await p.locator(".confession p").first().textContent(),
-    "実はあの運転手は、俺の婚約者だった・・・",
-  );
-  const chosen = memories.indexOf(
-    await p.locator(".confession p").last().textContent(),
-  );
-  assert.ok(chosen >= initial);
-  const clips = await p.evaluate(() => window.clips);
-  assert.equal(clips.length, 3);
-  assert.ok(clips[0].length > 3.5 && clips[0].offset === 0);
-  assert.ok(clips[1].channels === 2 && clips[1].length > 3.1);
-  assert.ok(
-    Math.abs(
-      clips[2].length -
-        [
-          5.83, 4.85, 4.43, 5.07, 5.39, 5.46, 5.129, 4.202, 8.186, 5.056, 6.223,
-          4.982, 5.277, 5.307, 5.137, 7.087, 7.116, 7.659, 5.494, 6.273,
-        ][chosen],
-    ) < 0.09,
-  );
-  assert.ok(Math.abs(clips[2].delay - 2.1) < 0.04);
+  let chosen;
+  if (full) {
+    await p.waitForSelector("#cinematic", { state: "attached" });
+    assert.equal(await p.locator(".signalLoss").count(), 0);
+    chosen = memories.indexOf(await p.locator(".lastWords").textContent());
+    assert.equal(chosen, 19);
+    const stamp = await p.evaluate(() => window.tick);
+    for (const n of [5, 14, 22, 26, 34, 39.8]) await frame(stamp + n * 1000);
+    assert.equal(await p.locator("#cinematic canvas").count(), 2);
+    assert.equal(await p.locator(".credits").count(), 0);
+    await frame(stamp + 40002);
+  } else if (silent) {
+    await p.waitForSelector(".epilogue", { state: "attached" });
+    assert.deepEqual(await p.evaluate(() => window.clips), []);
+    assert.equal(await p.locator(".confession").count(), 0);
+  } else {
+    assert.equal(
+      await p.locator(".vengeanceText").textContent(),
+      "うらむぞおりゃ！",
+    );
+    await p.waitForSelector(".confession", { state: "attached" });
+    assert.equal(
+      await p.locator(".confession p").first().textContent(),
+      "実はあの運転手は、俺の婚約者だった・・・",
+    );
+    chosen = memories.indexOf(
+      await p.locator(".confession p").last().textContent(),
+    );
+    assert.ok(chosen >= initial);
+    const clips = await p.evaluate(() => window.clips);
+    assert.equal(clips.length, 3);
+    assert.ok(clips[0].length > 3.5 && clips[0].offset === 0);
+    assert.ok(clips[1].channels === 2 && clips[1].length > 3.1);
+    assert.ok(
+      Math.abs(
+        clips[2].length -
+          [
+            5.83, 4.85, 4.43, 5.07, 5.39, 5.46, 5.129, 4.202, 8.186, 5.056,
+            6.223, 4.982, 5.277, 5.307, 5.137, 7.087, 7.116, 7.659, 5.494,
+            6.273,
+          ][chosen],
+      ) < 0.09,
+    );
+    assert.ok(Math.abs(clips[2].delay - 2.1) < 0.04);
+  }
   if (!full) {
     await p.waitForSelector(".epilogue", { state: "attached" });
     const title = await p.evaluate(() => {
@@ -339,7 +406,10 @@ try {
     await p.waitForSelector(".television", { state: "attached" });
     assert.equal(await p.locator(".television img").count(), 3);
     assert.equal(await p.locator(".television button").count(), 1);
-    assert.equal(await p.locator(".unread").textContent(), "残り9個");
+    assert.equal(
+      await p.locator(".unread").textContent(),
+      silent ? "残り1個" : "残り9個",
+    );
     assert.equal(await p.evaluate(() => window.song), undefined);
   } else {
     await p.waitForSelector(".credits", { state: "attached" });
@@ -411,15 +481,26 @@ try {
   );
   assert.deepEqual(saved, {
     hits: initial + 1,
-    seen: [...Array.from({ length: initial }, (_, k) => k + 1), chosen + 1],
+    seen: [
+      ...Array.from({ length: initial }, (_, k) => k + 1),
+      ...(silent ? [] : [chosen + 1]),
+    ],
+    ...(silent ? { turns: 1 } : {}),
   });
+  if (full) {
+    await click("help");
+    assert.equal(await p.locator(".archive li.read").count(), 20);
+  }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: real hit, slow motion, 3 bounces, 20s hold, 4 strikes, scream, shout, reply " +
-      (chosen + 1) +
-      (full
-        ? ", full song, credits and terminus"
-        : ", ten-second epilogue, 9 left") +
+    "PASS: real hit, slow motion, 3 bounces, 20s hold, 4 strikes, " +
+      (silent
+        ? "silent, one left"
+        : "reply " +
+          (chosen + 1) +
+          (full
+            ? ", 40s prelude, full song, credits and terminus"
+            : ", ten-second epilogue, 9 left")) +
       ", PNG, X, LINE and saved collection",
   );
 } finally {

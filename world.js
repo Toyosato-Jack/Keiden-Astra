@@ -28,6 +28,7 @@ const V = (...a) => new T.Vector3(...a),
 export function world(canvas, P, S, mission = null) {
   const { c, w } = P,
     L = length(c),
+    distance = L * (P.laps || 2),
     H = straight(c),
     R = (L / 2 - H) / pi,
     wet = w >= 2,
@@ -533,6 +534,11 @@ export function world(canvas, P, S, mission = null) {
     limb = new T.CylinderGeometry(0.43, 0.53, 1, 6);
   for (let j = 0; j < 14; j++)
     put(-35, -2.16 - j * 0.23, j * 0.53, [139, 1.3, 1.16], gray);
+  const grinShape = new T.Shape();
+  grinShape.moveTo(-0.5, 0.29);
+  grinShape.quadraticCurveTo(0, 0.0, 0.5, 0.29);
+  grinShape.quadraticCurveTo(0, -0.85, -0.5, 0.29);
+  const grin = mission?.last ? new T.ShapeGeometry(grinShape, 8) : null;
   for (let i = 0; i < 2600; i++) {
     let row = (i / 170) | 0,
       l = row < 14 ? -2.16 - row * 0.23 : 2.48 + (row - 14) * 0.33,
@@ -571,7 +577,33 @@ export function world(canvas, P, S, mission = null) {
       );
     const closeup =
       mission && row >= 6 && row <= 10 && Math.abs((i % 170) - 132) < 8;
-    if (closeup) {
+    if (mission?.last) {
+      const side = l < 0 ? 1 : -1;
+      const face = (dx, dy, dz, scale, col, geometry) =>
+        put(
+          d + dx,
+          l + (dz * side) / 4.6,
+          y + dy,
+          scale,
+          col,
+          "people",
+          geometry,
+          side < 0 ? pi : 0,
+        );
+      for (const sign of [-1, 1]) {
+        face(sign * 0.064, 1.595, 0.155, [0.061, 0.074, 0.041], 0x150715, ball);
+        face(
+          sign * 0.064 + 0.006,
+          1.606,
+          0.177,
+          [0.016, 0.016, 0.012],
+          0xffffff,
+          ball,
+        );
+      }
+      face(0, 1.532, 0.179, [0.25, 0.15, 1], 0x3c0718, grin);
+      face(0, 1.54, 0.183, [0.218, 0.088, 1], 0xfff9cf, grin);
+    } else if (closeup) {
       for (let z of [-1, 1])
         put(
           d + z * 0.063,
@@ -918,7 +950,7 @@ export function world(canvas, P, S, mission = null) {
     const film = cut?.type === "idol" ? sceneTime(cut.t) : 0;
     let t = S.time + film,
       u = (((x.d / L) % 1) + 1) % 1,
-      rem = L * 2 - x.d,
+      rem = distance - x.d,
       p = mode === 6 ? path(0) : path(x.d, x.lane),
       tun = mode !== 6 && inside(c, u);
     const clipOrigin =
@@ -945,7 +977,7 @@ export function world(canvas, P, S, mission = null) {
     clock.value = t;
     cheer.value = mission?.cut
       ? 0
-      : +S.cars.some((a) => !a.out && a.d > L * 2 - 140);
+      : +S.cars.some((a) => !a.out && a.d > distance - 140);
     for (let { x: a, j, car } of dyn) {
       let d = a.d;
       for (let n = 0; n <= j; n++) {
@@ -968,8 +1000,8 @@ export function world(canvas, P, S, mission = null) {
       car.dist = car.position.distanceTo(p.pos);
       car.hide =
         a.out ||
-        (inspection && a !== x) ||
-        (a.end && a.d > 2 * L + 130 && a !== x);
+        (inspection && !inspection.parade && a !== x) ||
+        (a.end && a.d > distance + 130 && a !== x);
     }
     for (let { d, lights } of signals) {
       let dist = Math.min(
@@ -1021,7 +1053,25 @@ export function world(canvas, P, S, mission = null) {
           ? path(0, x.lane, 2).pos
           : at(m === 4 ? -21 : m === 2 ? -20 : -4, 0, 1.9);
     if (m === 8) target = path(-10, 0, 2.4).pos;
-    if (inspection) {
+    if (inspection?.parade) {
+      const { index, phase: f } = inspection;
+      const wide = cam.aspect < 0.8;
+      const outward = x.side;
+      const h = [2.15, 3.6, 4.5, 2.65, 5.15][Math.floor(index / 2)];
+      const k = f * f * (3 - 2 * f);
+      // Fly past the nose from the outside of each lane. Do not cross the next train.
+      const travel = index % 3 === 1 ? 1 - k : k;
+      pos = path(
+        x.d + (wide ? 12.25 : 9.8) - 4.4 * travel,
+        x.lane + outward * (0.56 + 0.55 * travel),
+        h + (index % 2 ? 0.96 : -0.83) * k,
+      ).pos;
+      target = path(
+        x.d - 1.35 - (wide ? 1.25 : 2.17) * travel,
+        x.lane,
+        2.12,
+      ).pos;
+    } else if (inspection) {
       let { angle, elevation, distance, center } = inspection;
       let rad = distance * Math.cos(elevation);
       target = at(-center, 0, inspection.height ?? 2);
@@ -1043,20 +1093,29 @@ export function world(canvas, P, S, mission = null) {
       );
       target = at(-3.7, 0, 1.96);
     }
+    if (cut?.type === "collapse") {
+      const dt = (now - cut.startedAt) / 1000;
+      pos = path(4 + dt * 7, -3 - dt * 0.95, 6 + dt * dt * 2.65).pos;
+      target = path(-12 - dt * 8, 0, 2).pos;
+    }
     stage?.camera(now, pos, target);
-    let fov = mission
-      ? mission.cut
-        ? (mission.cut.fov ?? 56)
-        : mission.aim
-          ? 47 / mission.zoom
-          : 62
-      : inspection
-        ? inspection.center === 24.4 && cam.aspect < 0.69
-          ? 54
-          : 39
-        : m === 1
-          ? 41
-          : 54;
+    let fov = inspection?.parade
+      ? cam.aspect < 0.8
+        ? 55
+        : 44
+      : mission
+        ? mission.cut
+          ? (mission.cut.fov ?? 56)
+          : mission.aim
+            ? 47 / mission.zoom
+            : 62
+        : inspection
+          ? inspection.center === 24.4 && cam.aspect < 0.69
+            ? 54
+            : 39
+          : m === 1
+            ? 41
+            : 54;
     if (cam.fov !== fov) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

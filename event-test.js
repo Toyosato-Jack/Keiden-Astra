@@ -1,0 +1,155 @@
+// Run after node build.js. Test the actual navigation, storage, schedules and race loop.
+// Substitute only rendering and GLB I/O so a full 20-lap run can use a virtual clock.
+import { chromium, webkit } from "playwright-core";
+import bin from "@sparticuz/chromium";
+import { buildSync } from "esbuild";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { rescuePrompts } from "./last.js";
+let source = fs
+  .readFileSync("app.js", "utf8")
+  .replace(
+    /import \{ world \} from .*?;/,
+    "const world=()=>({draw:()=>Array.from({length:10},()=>({length:()=>5,x:0})),dispose(){},stage:{pick:()=>null}});",
+  )
+  .replace(
+    /import \{ loadDrivers \} from .*?;/,
+    "const loadDrivers=async()=>[];",
+  );
+const script = buildSync({
+  stdin: { contents: source, resolveDir: process.cwd() },
+  loader: { ".mp3": "dataurl" },
+  bundle: true,
+  minify: true,
+  write: false,
+}).outputFiles[0].text;
+const html = fs
+  .readFileSync("index.html", "utf8")
+  .replace(
+    /<script>[\s\S]*?<\/script>/,
+    () =>
+      "<script>" + script.replaceAll("</script", "<\\/script") + "</script>",
+  );
+const browser = process.env.WEBKIT_BIN
+  ? await webkit.launch({ executablePath: process.env.WEBKIT_BIN })
+  : await chromium.launch({
+      executablePath: await bin.executablePath(),
+      args: bin.args,
+    });
+try {
+  const p = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.route("**/*", (r) =>
+    r.request().url().endsWith("/index.html")
+      ? r.fulfill({ contentType: "text/html", body: html })
+      : r.abort(),
+  );
+  await p.addInitScript(() => {
+    window.ms = 0;
+    performance.now = () => window.ms;
+    window.requestAnimationFrame = (f) => {
+      window.frame = f;
+      return 1;
+    };
+    window.jump = (n) => {
+      window.ms = n;
+      window.frame(n);
+    };
+  });
+  const click = (a) =>
+    p.evaluate(
+      (a) => document.querySelector('[data-act="' + a + '"]').click(),
+      a,
+    );
+  await p.goto("http://localhost/index.html");
+  await p.evaluate(() => {
+    const g = JSON.parse(localStorage.keiden3);
+    Object.assign(g, { r: 6, offerRace: 6, money: 1900, missionR: 2 });
+    localStorage.keiden3 = JSON.stringify(g);
+    localStorage["keiden.ending"] = JSON.stringify({
+      seen: Array.from({ length: 19 }, (_, i) => i + 1),
+      hits: 20,
+      turns: 2,
+    });
+  });
+  await p.reload();
+  await click("open");
+  await click("rescue");
+  await click("decline");
+  await p.reload();
+  await click("open");
+  await click("rescue");
+  for (const [i, text] of rescuePrompts.entries()) {
+    assert.equal(await p.locator("dialog h2").textContent(), text);
+    await click("acceptRescue " + i);
+  }
+  assert.equal(await p.locator(".finalRules").count(), 1);
+  assert.match(await p.locator(".brief").textContent(), /5000兆円/);
+  await click("home");
+  assert.equal(await p.locator(".home button").count(), 1);
+  await p.reload();
+  await click("returnLast");
+  await click("go");
+  await p.waitForSelector(".parade", { state: "attached", timeout: 30000 });
+  const result = await p.evaluate(() => {
+    const featured = new Set();
+    jump(0);
+    for (let n = 0; n < 10; n++) {
+      jump(n * 1200 + 600);
+      if (
+        [...document.querySelectorAll("#app button")].some(
+          (e) => e.getClientRects().length,
+        )
+      )
+        throw Error("button in fanfare");
+      featured.add(document.querySelector(".tourName").dataset.train);
+    }
+    jump(12400);
+    return [
+      featured.size,
+      document.querySelector(".sendoff strong").textContent,
+      !!document.querySelector("#watch")?.getClientRects().length,
+    ];
+  });
+  assert.deepEqual(result, [10, "3", true]);
+  await p.evaluate(() => jump(16100));
+  await click("aim");
+  await click("speed 4");
+  await p.evaluate(() => {
+    for (let i = 1; i <= 30; i++) jump(16100 + 500 * i);
+  });
+  assert.equal(await p.locator("#risk").textContent(), "0%");
+  assert.ok((await p.locator(".board").textContent()).includes("300"));
+  assert.equal(await p.locator('[data-act="skip"]').isVisible(), false);
+  await p.evaluate(() => {
+    for (let i = 31; i < 340 && document.querySelector(".hud"); i++)
+      jump(16100 + 500 * i);
+  });
+  assert.equal(await p.locator(".signalLoss,.finalRules").count(), 0);
+  assert.equal(await p.locator(".assignment").count(), 1);
+  assert.deepEqual(
+    await p.evaluate(() => {
+      const g = JSON.parse(localStorage.keiden3),
+        record = JSON.parse(localStorage["keiden.ending"]);
+      return [
+        g.money,
+        g.assignment.r,
+        !!g.assignment.last,
+        record.seen.length,
+        record.turns || 0,
+      ];
+    }),
+    [1900, 3, false, 19, 0],
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS: rescue cancel, reload, five prompts, title lock, G1, fixed risk, escape and next contract",
+  );
+} finally {
+  await browser.close();
+}

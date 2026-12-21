@@ -1,3 +1,15 @@
+import {
+  assign,
+  depart,
+  archive,
+  offer,
+  advanceOffer,
+  rescuePrompts,
+  tourShot,
+  interference,
+} from "./last.js";
+import { spectacle } from "./spectacle.js";
+import { collectionKey, readCollection, playEndCard } from "./ending.js";
 import { playCredits } from "./credits.js";
 import {
   countAttack,
@@ -19,7 +31,6 @@ import {
 import { loadDrivers } from "./stunt.js";
 import {
   dispatch,
-  makeContract,
   quote,
   bill,
   contractUI,
@@ -145,7 +156,26 @@ function tools() {
     "</div>"
   );
 }
+const distort = interference();
+const storage = () => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+};
 function home() {
+  if (G.assignment?.last) {
+    job = null;
+    mission = null;
+    app.innerHTML =
+      '<div class="home seized"><div class="hero"><h1>競電</h1><div class="word corrupt">KEIDEN</div>' +
+      btn("ラスト", "returnLast", "lastButton") +
+      "</div></div>";
+    distort(true);
+    return;
+  }
+  distort(false);
   lossImage = null;
   lossText = "";
   job = null;
@@ -178,9 +208,11 @@ function paddock() {
   P = G.list[G.i];
   M = market(G);
   rankPopularity(P, M);
+  const rescue = offer(G);
+  save();
   app.innerHTML =
     head() +
-    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><button class="voiceDetails" aria-haspopup="dialog">${names[x.id]}</button></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${gridSlot(P.seed, x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><h3>電券マークシート</h3><div id="sheet"></div><div id="bought"></div></section></div></main>`;
+    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><button class="voiceDetails" aria-haspopup="dialog">${names[x.id]}</button></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${gridSlot(P.seed, x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><div class="between markHead"><h3>電券マークシート</h3>${rescue ? btn("一発逆転", "rescue", "rescue") : ""}</div><div id="sheet"></div><div id="bought"></div></section></div></main>`;
   sheet();
   $("bought").innerHTML = slips();
 }
@@ -258,7 +290,7 @@ function centerView() {
   if ($("centerView")) $("centerView").textContent = "ドラッグで見回す";
 }
 canvas.addEventListener("pointerdown", (e) => {
-  if (!live || mission?.cut || !e.isPrimary || e.button !== 0) return;
+  if (!live || onTour || mission?.cut || !e.isPrimary || e.button !== 0) return;
   canvas.setPointerCapture(e.pointerId);
   drag = {
     id: e.pointerId,
@@ -560,6 +592,8 @@ const cams = [
 ];
 let job = null,
   mission = null,
+  onTour = false,
+  rescueStep = -1,
   secretStep = -1,
   initializing = false,
   epoch = 0;
@@ -581,6 +615,15 @@ function gate() {
     "</div>"
   );
 }
+function reversal(step) {
+  rescueStep = step;
+  dlg.innerHTML = `<section class="gate reversal ${step === 4 ? "lastWarning" : ""}"><small>一発逆転　／　${step + 1} / 5</small><h2>${rescuePrompts[step]}</h2>
+   ${step === 0 ? "<p>20歳以上向けの架空のゲーム。流血・ホラー・強い光や揺れ、プレイ記録の消去を含みます。</p>" : ""}
+   <div class="actions">${btn("いいえ", "decline")}${btn("はい", "acceptRescue " + step, "primary")}</div></section>`;
+  dlg.scrollTop = 0;
+  if (!dlg.open) dlg.showModal();
+  if (step === 4) audio?.strike(4);
+}
 function challenge(step) {
   secretStep = step;
   if (step === 5) {
@@ -590,7 +633,7 @@ function challenge(step) {
          <div class="dispatchStamp" aria-hidden="true">極秘</div>
          <h2 id="dispatchHead">依頼受信</h2>
          <p>${prompts[5]}</p>
-         <div class="fatal"><b>♥</b><span>アイドル編成に命中すると、両モードの所持金とすべての記録が消えます。</span></div>
+         <div class="fatal"><b>♥</b><span>アイドル編成に命中すると、両モードの所持金とレース記録が消えます。</span></div>
          ${btn("依頼を受ける", "agree 5", "full primary")}
        </div>
      </section>`;
@@ -604,10 +647,8 @@ function challenge(step) {
 }
 function openJob() {
   window.scrollTo(0, 0);
-  job = G.assignment ??= makeContract(
-    Math.floor(Math.random() * 0xffffffff),
-    G.missionR || 1,
-  );
+  job = assign(G, storage(), Math.floor(Math.random() * 0xffffffff));
+  distort(!!job.last);
   save();
   P = job.p;
   app.innerHTML =
@@ -621,7 +662,11 @@ function openJob() {
     job.r +
     "R　" +
     courses[P.c] +
-    (grade(job.r) ? "　G1" : "") +
+    (job.last
+      ? ' <span class="lastGrade">G1 ／ 20周</span>'
+      : grade(job.r)
+        ? "　G1"
+        : "") +
     "</h2></div>" +
     btn("発車する ▸", "go", "primary") +
     "</div>" +
@@ -629,7 +674,27 @@ function openJob() {
     '<div class="actions">' +
     btn("タイトル", "home") +
     "</div></main>";
+  if (job.last) {
+    app.insertAdjacentHTML(
+      "beforeend",
+      '<div class="omen"><strong>LAST CHANS<span>( ◠‿◠ )</span></strong></div>',
+    );
+    const omen = app.querySelector(".omen");
+    omen.addEventListener("animationend", () => omen.remove(), { once: true });
+    audio?.dispatch();
+  }
   if (job.charged) toast("賠償済みのため依頼の編成は脱落");
+}
+function escaped() {
+  // A finish by the express is not a financial settlement of the special stake.
+  audio?.stop();
+  release();
+  S = null;
+  G.missionR = job.r + 1;
+  delete G.assignment;
+  save();
+  openJob();
+  toast("♥ ゴールイン　取得済みメッセージは保持されました");
 }
 function missionResults(order, natural) {
   lossImage = null;
@@ -723,7 +788,7 @@ function updateRisk(dt) {
   if ($("readout").textContent !== readout) $("readout").textContent = readout;
   $("readout").className = sight ? "locked" : "";
   if (!m.started) return;
-  m.level = attention(m.level, m.aim, m.hidden, dt);
+  m.level = job.last ? 0 : attention(m.level, m.aim, m.hidden, dt);
   $("risk").textContent = Math.floor(m.level) + "%";
   $("riskfill").style.width = m.level + "%";
   if (m.level >= 100) lose("police");
@@ -747,6 +812,21 @@ function shoot() {
   const x = S.cars[hit.n - 1];
   if (x.end || x.out) return;
   W.stage.explode(hit.point);
+  if (job.last && hit.n === job.client) {
+    mission.cut = newCut("collapse", now);
+    audio?.stop();
+    distort(false);
+    app.innerHTML = "";
+    try {
+      resetRecords(localStorage);
+      localStorage.removeItem(collectionKey);
+    } catch {
+      stored = false;
+    }
+    G = null;
+    return;
+  }
+  if (job.last && hit.n !== job.idol) W.stage.launch(hit.n, now);
   if (hit.n === job.idol) {
     lose("idol");
     return;
@@ -765,6 +845,7 @@ function shoot() {
 function release() {
   document.querySelectorAll(".note").forEach((item) => item.remove());
   live = false;
+  onTour = false;
   epoch++;
   mission = null;
   W?.dispose();
@@ -777,6 +858,7 @@ function lose(type) {
   if (!mission || mission.cut) return;
   const idol = type === "idol";
   const cut = (mission.cut = newCut(type, performance.now()));
+  cut.last = !!job.last;
   cut.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.querySelectorAll(".note").forEach((item) => item.remove());
   lossImage = null;
@@ -786,7 +868,7 @@ function lose(type) {
     P = null;
     M = null;
     try {
-      resetRecords(localStorage);
+      if (!cut.last) resetRecords(localStorage);
       countAttack(cut, localStorage);
     } catch {
       stored = false;
@@ -820,10 +902,14 @@ function lose(type) {
         revealLine(cut, null);
       }
     };
-    if (cut.collection.seen.length >= memories.length - 1) {
+    if (!cut.silent && cut.collection.seen.length >= memories.length - 1) {
       cut.song = audio?.prepareSong();
     }
     cut.tracks = audio?.prepareEnding(cut.line);
+    if (cut.last) {
+      $("horror").classList.add("prism");
+      cut.pictures = preparePictures();
+    }
     cut.tracks?.scream.then((buffer) => {
       if (mission?.cut !== cut) return;
       cut.scream = buffer;
@@ -870,11 +956,62 @@ document.addEventListener("visibilitychange", () => {
   cut.previous = null;
   syncScream(cut);
 });
+function preparePictures() {
+  return [
+    "IMG_5482.jpeg",
+    "IMG_5484.jpeg",
+    "IMG_5485.jpeg",
+    "IMG_5515.jpeg",
+  ].map((file) => {
+    const image = new Image();
+    image.src = "./" + file;
+    return image;
+  });
+}
+function collapse(cut, sceneState, acc) {
+  const t = (performance.now() - cut.startedAt) / 1000;
+  if (t >= 5) {
+    void endWorld();
+    return;
+  }
+  const wave = Math.floor(t * 3);
+  if (wave !== cut.wave) {
+    cut.wave = wave;
+    W.stage.catastrophe(wave);
+    audio?.boom(0.82);
+  }
+  sceneState.sample(acc / 0.05);
+  W.draw(sceneState.cars[job.client - 1], 6, null, null);
+  return true;
+}
+async function endWorld() {
+  release();
+  S = job = P = M = null;
+  await spectacle(app, audio, { collapse: true });
+  await playEndCard(app, audio, audio?.prepareEnding(null).score);
+  fresh();
+  t = mode = 0;
+  reset();
+  home();
+}
 async function finishIdol(cut) {
   release();
   S = null;
   job = null;
-  await playEpilogue(app, audio, cut);
+  if (cut.last) {
+    distort(false);
+    try {
+      resetRecords(localStorage);
+    } catch {
+      stored = false;
+    }
+    cut.reveal();
+    await spectacle(app, audio, {
+      pictures: cut.pictures,
+      line: memories[cut.line],
+      voice: await cut.tracks?.line,
+    });
+  } else await playEpilogue(app, audio, cut);
   if (cut.remaining === 0) {
     lossText += "　これが正規のエンディングです";
     await playCredits(app, audio, cut.song ?? audio?.prepareSong());
@@ -959,7 +1096,7 @@ async function prepareStart() {
   button.disabled = true;
   button.textContent = "準備中…";
   const source = job,
-    grand = grade(job?.r ?? G.r);
+    grand = !!job?.last || grade(job?.r ?? G.r);
   try {
     const [buffer, models] = await Promise.all([
       audio?.prepare(grand, P.trains),
@@ -969,6 +1106,7 @@ async function prepareStart() {
     if (job) {
       mission = {
         models,
+        last: !!job.last,
         idol: job.idol,
         client: job.client,
         hidden: false,
@@ -979,7 +1117,11 @@ async function prepareStart() {
         cut: null,
         started: false,
       };
-      job.locked = true;
+      try {
+        depart(job, storage());
+      } catch {
+        stored = false;
+      }
       save();
     }
     start(buffer, grand);
@@ -1009,15 +1151,29 @@ function start(buffer, grand) {
     if (mission) missionHud();
   } catch (e) {
     console.error(e);
+    if (job?.last) {
+      release();
+      openJob();
+      toast("WebGL2を起動できません。同じ依頼で再試行できます");
+      return;
+    }
     $("caption").textContent = "WebGL2を起動できない。「結果へ」で精算できる。";
     return;
   }
   const splash = document.createElement("div");
+  onTour = grand;
+  if (grand) app.firstChild.classList.add("parade");
+  if (job?.last) app.firstChild.classList.add("finalRace");
   splash.className = "sendoff";
   splash.innerHTML =
     "<small>" +
     (grand ? "G1  /  GRAND PRIX" : "KEIDEN  /  RACE " + (job?.r || G.r)) +
     "</small><strong>ファンファーレ</strong><div><i></i><i></i><i></i></div>";
+  if (grand)
+    splash.insertAdjacentHTML(
+      "beforeend",
+      '<span class="tourName"></span><i class="tourBar"></i>',
+    );
   app.firstChild.append(splash);
   let said = 0,
     startAt = null,
@@ -1039,7 +1195,9 @@ function start(buffer, grand) {
     if (!live || generation !== epoch) return;
     if (mission?.cut) {
       const cut = mission.cut;
-      if (cut.type === "idol") {
+      if (cut.type === "collapse") {
+        if (collapse(cut, sceneState, acc)) requestAnimationFrame(loop);
+      } else if (cut.type === "idol") {
         idolScene(cut, sceneState, acc);
         if (live) requestAnimationFrame(loop);
       } else if (performance.now() - cut.previous < 620) {
@@ -1059,19 +1217,38 @@ function start(buffer, grand) {
     let rank = S.rank(),
       a = rank[0],
       x = selected ? S.cars[selected - 1] : a,
-      D = length(P.c) * 2,
+      laps = P.laps || 2,
+      D = length(P.c) * laps,
       rem = D - a.d,
       tm = S.time;
+    if (job?.last && S.cars[job.idol - 1].end) return escaped();
     // Menu values and the renderer share a zero-based camera index.
     sceneState.sample(acc / 0.05);
-    const loc = W.draw(sceneState.cars[x.n - 1], +$("cam").value, null, look);
+    const seconds = prepared?.duration ?? (grand ? 12 : 3.4);
+    const progress =
+      startAt === null ? 0 : 1 - (startAt - now - 3000) / (1000 * seconds);
+    if (onTour && progress >= 1) {
+      app.firstChild.classList.remove("parade");
+      onTour = false;
+      centerView();
+      splash.querySelector(".tourName").remove();
+      splash.querySelector(".tourBar").remove();
+    }
+    let loc;
+    if (onTour) {
+      const { x: train, index, phase } = tourShot(sceneState.cars, progress);
+      const sign = splash.querySelector(".tourName");
+      if (sign.dataset.train !== String(train.n)) {
+        sign.dataset.train = train.n;
+        sign.innerHTML = num(train.n) + " " + names[train.id];
+      }
+      splash.style.setProperty("--progress", Math.max(0, progress));
+      loc = W.draw(train, 1, { parade: true, index, phase }, null);
+    } else loc = W.draw(sceneState.cars[x.n - 1], +$("cam").value, null, look);
     if (!running && ready) {
       if (startAt === null) {
-        audio?.fanfare(prepared);
-        startAt =
-          performance.now() +
-          1000 * (prepared?.duration ?? (grand ? 12 : 3.4)) +
-          3000;
+        audio?.fanfare(prepared, !!job?.last);
+        startAt = performance.now() + 1000 * seconds + 3000;
       }
       const countdown = Math.ceil((startAt - now) / 1000);
       if (countdown <= 3 && countdown > 0 && prior !== countdown) {
@@ -1084,6 +1261,7 @@ function start(buffer, grand) {
       }
       if (countdown <= 0) {
         running = true;
+        if (job?.last) update = -1;
         splash.remove();
         before = performance.now();
         audio?.race();
@@ -1093,14 +1271,14 @@ function start(buffer, grand) {
         }
       }
     }
-    if (mission) {
+    if (mission && !onTour) {
       updateRisk(dt);
       if (mission.cut) {
         requestAnimationFrame(loop);
         return;
       }
     }
-    let tunnel = inside(P.c, ((((x.d * 2) / D) % 1) + 1) % 1);
+    let tunnel = inside(P.c, ((((x.d * laps) / D) % 1) + 1) % 1);
     if (running) audio?.update(S, loc, x, !mission && tunnel, rem);
     if (tm - update > 0.2) {
       update = tm;
@@ -1130,8 +1308,10 @@ function start(buffer, grand) {
         );
       $("metrics").innerHTML =
         "LAP " +
-        (a.d < D / 2 ? 1 : 2) +
-        " / 2　残り " +
+        Math.max(1, Math.min(laps, 1 + Math.floor(a.d / length(P.c)))) +
+        " / " +
+        laps +
+        "　残り " +
         Math.max(0, Math.round(rem)) +
         ' m<br><span class="race">' +
         Math.round(x.vv * 3.6) +
@@ -1140,7 +1320,11 @@ function start(buffer, grand) {
         " ・ " +
         (x.end ? "入線" : x.state) +
         "<br><small>" +
-        (x.lap < 2 ? "次の停車　" + stations[P.c][x.stop[x.lap]] : "停車完了") +
+        (x.express
+          ? "全駅通過"
+          : x.lap < laps
+            ? "次の停車　" + stations[P.c][x.stop[x.lap]]
+            : "停車完了") +
         "</small>";
     }
     if (!running) {
@@ -1168,7 +1352,7 @@ function start(buffer, grand) {
         .map((v, i) => i + 1 + "着 " + names[v.id])
         .join(" ／ ");
     if (!said && !audio?.speaking()) {
-      const lines = commentary(rank, tm, D, rem, speed);
+      const lines = commentary(rank, tm, D, rem, speed, laps);
       if (lines) {
         $("caption").textContent = lines.join("");
         audio?.say(lines);
@@ -1180,7 +1364,7 @@ function start(buffer, grand) {
   requestAnimationFrame(loop);
 }
 function finish(natural = false) {
-  if (!live || mission?.cut) return;
+  if (!live || mission?.cut || job?.last || onTour) return;
   while (!S.cars.every((x) => x.end || x.out)) S.tick();
   if (job) {
     missionResults(S.rank(), natural);
@@ -1209,6 +1393,7 @@ document.addEventListener("keydown", (e) => {
   if (gallery && e.key === "Escape") gallery.close();
   if (
     live &&
+    !onTour &&
     !mission &&
     !e.altKey &&
     !e.metaKey &&
@@ -1234,12 +1419,28 @@ document.addEventListener("click", async (e) => {
     try {
       audio = sound();
     } catch {}
-  if (mission?.cut && live) return;
+  if (onTour || (mission?.cut && live)) return;
   switch (cmd) {
+    case "rescue":
+      if (!job && offer(G)) reversal(0);
+      break;
+    case "acceptRescue":
+      if (!dlg.open || rescueStep !== i || !offer(G)) break;
+      if (i < 4) reversal(i + 1);
+      else {
+        dlg.close();
+        rescueStep = -1;
+        openJob();
+      }
+      break;
+    case "returnLast":
+      if (G.assignment?.last) openJob();
+      break;
     case "mystery":
       if ($("adult")?.checked) challenge(0);
       break;
     case "decline":
+      rescueStep = -1;
       dlg.close();
       secretStep = -1;
       break;
@@ -1320,12 +1521,19 @@ document.addEventListener("click", async (e) => {
     case "help":
       if (job) {
         modal(
-          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。襲撃回数と見たメッセージの番号だけが残る。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p><small>実況・終幕の音声　VOICEVOX Nemo（男声1・2・3、女声1・2）</small>",
+          (job.last
+            ? "<h2>LAST CHANS( ◠‿◠ )</h2><p>20周制。♥ は時速300kmで走り続け、入線すると次の依頼に移ります。バレバレメーターは0固定。依頼車に命中すると、収集したメッセージを含む競電の全記録が消えます。</p>"
+            : "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。襲撃回数と見たメッセージの番号だけが残る。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>") +
+            "<small>実況・終幕の音声　VOICEVOX Nemo（男声1・2・3、女声1・2）</small>" +
+            archive(readCollection(storage())),
         );
         break;
       }
       modal(
-        "<h2>競電の遊び方</h2><p>5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>",
+        "<h2>競電の遊び方</h2><p>5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>" +
+          (document.querySelector(".home")
+            ? archive(readCollection(storage()), true)
+            : ""),
       );
       break;
     case "close":
@@ -1534,6 +1742,7 @@ document.addEventListener("click", async (e) => {
     case "next":
       audio?.stopCommentary();
       scrollTo(0, 0);
+      advanceOffer(G);
       G.r++;
       G.bets = [];
       G.result = null;
