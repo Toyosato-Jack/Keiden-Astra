@@ -1,3 +1,4 @@
+import { titleSettings } from "./admin.js";
 import {
   assign,
   depart,
@@ -41,6 +42,7 @@ import {
 } from "./contract.js";
 import {
   A,
+  lastSpeedKmh,
   program,
   market,
   settle,
@@ -116,7 +118,10 @@ function fresh() {
 // A previously open game must not resurrect records erased in another tab.
 let erasedElsewhere = false;
 window.addEventListener("storage", (e) => {
-  if (e.key === "keiden3" && e.newValue === null) erasedElsewhere = true;
+  if (e.key === "keiden3" && e.newValue === null) {
+    erasedElsewhere = true;
+    admin.lock();
+  }
 });
 function save() {
   if (!G || erasedElsewhere) return;
@@ -164,6 +169,27 @@ const storage = () => {
     return null;
   }
 };
+const onTitle = () =>
+  !live && !job && !!app.querySelector(".home:not(.seized)");
+const admin = titleSettings({
+  dlg,
+  btn,
+  storage,
+  onTitle,
+  toast,
+  back: help,
+  startLast: () => openJob(true),
+});
+function help() {
+  const record = onTitle() ? readCollection(storage()) : null;
+  modal(
+    "<h2>競電の遊び方</h2>" +
+      (record ? admin.markup(record) : "") +
+      "<p>5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>" +
+      (record ? archive(record, true) : ""),
+  );
+  dlg.scrollTop = 0;
+}
 function home() {
   if (G.assignment?.last) {
     job = null;
@@ -645,9 +671,9 @@ function challenge(step) {
   dlg.scrollTop = 0;
   if (!dlg.open) dlg.showModal();
 }
-function openJob() {
+function openJob(forceLast = false) {
   window.scrollTo(0, 0);
-  job = assign(G, storage(), Math.floor(Math.random() * 0xffffffff));
+  job = assign(G, storage(), Math.floor(Math.random() * 0xffffffff), forceLast);
   distort(!!job.last);
   save();
   P = job.p;
@@ -690,8 +716,11 @@ function escaped() {
   audio?.stop();
   release();
   S = null;
-  G.missionR = job.r + 1;
-  delete G.assignment;
+  if (job.resume) G.assignment = job.resume;
+  else {
+    G.missionR = job.r + 1;
+    delete G.assignment;
+  }
   save();
   openJob();
   toast("♥ ゴールイン　取得済みメッセージは保持されました");
@@ -724,6 +753,7 @@ function missionResults(order, natural) {
  <div class="actions">${btn("タイトル", "home")}${btn("共有", "darkshare")}${btn("次のレースへ ▸", "brief", "primary")}</div></section></main>`;
 }
 function darkShare() {
+  const terminus = lossImage?.name.startsWith("KEIDEN-terminus-");
   const text = lossText + " #競電",
     url = encodeURIComponent(
       text + " https://toyosato-jack.github.io/Keiden-Astra/",
@@ -731,10 +761,14 @@ function darkShare() {
   dlg.dataset.s = text;
   modal(
     (lossImage
-      ? '<section class="shareCard"><h2>ゲームオーバーを共有</h2><img class="preview" alt="' +
-        (lossImage.name.includes("idol")
-          ? "ポーズ2　" + verdict
-          : "GAME OVER") +
+      ? '<section class="shareCard"><h2>' +
+        (terminus ? "終点を共有" : "ゲームオーバーを共有") +
+        '</h2><img class="preview" alt="' +
+        (terminus
+          ? "終点　六翼の運転士と虹色の立体文字"
+          : lossImage.name.includes("idol")
+            ? "ポーズ2　" + verdict
+            : "GAME OVER") +
         '" src="' +
         lossImage.src +
         '"><div class="actions">' +
@@ -843,6 +877,7 @@ function shoot() {
   } else toast(hit.n + "番　" + names[x.id] + " 脱落");
 }
 function release() {
+  admin.lock();
   document.querySelectorAll(".note").forEach((item) => item.remove());
   live = false;
   onTour = false;
@@ -902,13 +937,13 @@ function lose(type) {
         revealLine(cut, null);
       }
     };
-    if (!cut.silent && cut.collection.seen.length >= memories.length - 1) {
+    if (cut.last || cut.remaining === 0) {
       cut.song = audio?.prepareSong();
+      cut.pictures = preparePictures();
     }
     cut.tracks = audio?.prepareEnding(cut.line);
     if (cut.last) {
       $("horror").classList.add("prism");
-      cut.pictures = preparePictures();
     }
     cut.tracks?.scream.then((buffer) => {
       if (mission?.cut !== cut) return;
@@ -961,7 +996,7 @@ function preparePictures() {
     "IMG_5482.jpeg",
     "IMG_5484.jpeg",
     "IMG_5485.jpeg",
-    "IMG_5515.jpeg",
+    "terminus-angel.jpeg",
   ].map((file) => {
     const image = new Image();
     image.src = "./" + file;
@@ -995,6 +1030,7 @@ async function endWorld() {
   home();
 }
 async function finishIdol(cut) {
+  const race = job.r;
   release();
   S = null;
   job = null;
@@ -1006,13 +1042,20 @@ async function finishIdol(cut) {
       stored = false;
     }
     cut.reveal();
-    await spectacle(app, audio, {
+  } else await playEpilogue(app, audio, cut);
+  if (cut.last || cut.remaining === 0) {
+    const poster = await spectacle(app, audio, {
       pictures: cut.pictures,
       line: memories[cut.line],
-      voice: await cut.tracks?.line,
+      voice: cut.last ? await cut.tracks?.line : null,
+      stillOnly: !cut.last,
     });
-  } else await playEpilogue(app, audio, cut);
-  if (cut.remaining === 0) {
+    try {
+      lossImage = makeShareImage(poster, "terminus", race);
+    } catch {
+      // A browser may block canvas export for files launched without a server.
+      lossImage = null;
+    }
     lossText += "　これが正規のエンディングです";
     await playCredits(app, audio, cut.song ?? audio?.prepareSong());
     app.innerHTML =
@@ -1052,7 +1095,7 @@ function idolScene(cut, sceneState, acc) {
     audio?.bounce(contact);
   }
   if (t >= finale.landing && t < finale.turn) {
-    if (!lossImage && t >= finale.photo) {
+    if (!cut.pictures && !lossImage && t >= finale.photo) {
       lossImage = makeShareImage(photograph(canvas, job.r), "idol", job.r);
     }
     if (t >= cut.pulse) {
@@ -1420,6 +1463,7 @@ document.addEventListener("click", async (e) => {
       audio = sound();
     } catch {}
   if (onTour || (mission?.cut && live)) return;
+  if (dlg.open && admin.handle(cmd)) return;
   switch (cmd) {
     case "rescue":
       if (!job && offer(G)) reversal(0);
@@ -1522,19 +1566,14 @@ document.addEventListener("click", async (e) => {
       if (job) {
         modal(
           (job.last
-            ? "<h2>LAST CHANS( ◠‿◠ )</h2><p>20周制。♥ は時速300kmで走り続け、入線すると次の依頼に移ります。バレバレメーターは0固定。依頼車に命中すると、収集したメッセージを含む競電の全記録が消えます。</p>"
+            ? `<h2>LAST CHANS( ◠‿◠ )</h2><p>20周制。♥ は時速${lastSpeedKmh}kmで走り続け、入線すると次の依頼に移ります。バレバレメーターは0固定。依頼車に命中すると、収集したメッセージを含む競電の全記録が消えます。</p>`
             : "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。襲撃回数と見たメッセージの番号だけが残る。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>") +
             "<small>実況・終幕の音声　VOICEVOX Nemo（男声1・2・3、女声1・2）</small>" +
             archive(readCollection(storage())),
         );
         break;
       }
-      modal(
-        "<h2>競電の遊び方</h2><p>5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>" +
-          (document.querySelector(".home")
-            ? archive(readCollection(storage()), true)
-            : ""),
-      );
+      help();
       break;
     case "close":
       dlg.close();

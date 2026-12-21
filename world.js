@@ -326,8 +326,20 @@ export function world(canvas, P, S, mission = null) {
     s.vertexShader =
       "uniform float clock,cheer;\n" +
       s.vertexShader.replace(
-        "#include <begin_vertex>",
-        `vec3 transformed=position;float phase=instanceMatrix[3].x*.35;transformed.x+=.09*sin(clock*3.+phase);transformed.y+=cheer*max(0.,sin(clock*6.+phase*.06))*.48;if(instanceMatrix[1].y<.76&&instanceMatrix[1].y>.68) {transformed.y+=cheer*.694;transformed.x+=cheer*.11*cos(phase);};`,
+        "#include <project_vertex>",
+        // Move in metres after instancing. Eyelids, hair and head have different
+        // scales, so displacing the raw vertices made the smile slide around.
+        T.ShaderChunk.project_vertex.replace(
+          "mvPosition = instanceMatrix * mvPosition;",
+          `mvPosition = instanceMatrix * mvPosition;
+          float phase = instanceMatrix[3].x * .35;
+          mvPosition.x += .028 * sin(clock * 3. + phase);
+          mvPosition.y += cheer * max(0., sin(clock * 6. + phase * .06)) * .36;
+          if (instanceMatrix[1].y < .76 && instanceMatrix[1].y > .68) {
+            mvPosition.y += cheer * .49;
+            mvPosition.x += cheer * .016 * cos(phase);
+          }`,
+        ),
       );
   };
   let batches = {},
@@ -539,6 +551,17 @@ export function world(canvas, P, S, mission = null) {
   grinShape.quadraticCurveTo(0, 0.0, 0.5, 0.29);
   grinShape.quadraticCurveTo(0, -0.85, -0.5, 0.29);
   const grin = mission?.last ? new T.ShapeGeometry(grinShape, 8) : null;
+  // The two arched lids share one instanced silhouette across the whole crowd.
+  let closedEye;
+  if (mission?.last) {
+    const lid = new T.Shape();
+    lid.moveTo(-0.5, -0.18);
+    lid.bezierCurveTo(-0.36, 0.66, 0.36, 0.66, 0.5, -0.18);
+    lid.quadraticCurveTo(0.5, -0.34, 0.36, -0.26);
+    lid.bezierCurveTo(0.17, 0.16, -0.17, 0.16, -0.36, -0.26);
+    lid.quadraticCurveTo(-0.5, -0.34, -0.5, -0.18);
+    closedEye = new T.ShapeGeometry(lid, 7);
+  }
   for (let i = 0; i < 2600; i++) {
     let row = (i / 170) | 0,
       l = row < 14 ? -2.16 - row * 0.23 : 2.48 + (row - 14) * 0.33,
@@ -590,17 +613,15 @@ export function world(canvas, P, S, mission = null) {
           geometry,
           side < 0 ? pi : 0,
         );
-      for (const sign of [-1, 1]) {
-        face(sign * 0.064, 1.595, 0.155, [0.061, 0.074, 0.041], 0x150715, ball);
+      for (const sign of [-1, 1])
         face(
-          sign * 0.064 + 0.006,
-          1.606,
-          0.177,
-          [0.016, 0.016, 0.012],
-          0xffffff,
-          ball,
+          sign * 0.064,
+          1.604,
+          0.175,
+          [0.096, 0.068, 1],
+          0x150715,
+          closedEye,
         );
-      }
       face(0, 1.532, 0.179, [0.25, 0.15, 1], 0x3c0718, grin);
       face(0, 1.54, 0.183, [0.218, 0.088, 1], 0xfff9cf, grin);
     } else if (closeup) {
@@ -659,8 +680,8 @@ export function world(canvas, P, S, mission = null) {
     put(d, l, y + 1.585, [0.31, 0.374, 0.343], skin, "people", ball);
     put(
       d,
-      l + 0.013,
-      y + 1.689,
+      l + (mission?.last ? (l < 0 ? -0.004 : 0.004) : 0.013),
+      y + (mission?.last ? 1.71 : 1.689),
       [0.34, 0.25, 0.357],
       i % 7 ? "#282433" : shirt,
       "people",

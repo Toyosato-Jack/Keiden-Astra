@@ -70,6 +70,7 @@ function title3D(host, reduced) {
   });
   let prior = "";
   return {
+    canvas,
     paint(t, w, h) {
       const ratio = w / h,
         size = Math.min(1.49, ratio * 1.12);
@@ -182,7 +183,7 @@ function planet() {
 export function spectacle(
   host,
   audio,
-  { collapse = false, pictures, line, voice },
+  { collapse = false, pictures, line, voice, stillOnly = false },
 ) {
   host.innerHTML = '<section id="cinematic"><canvas></canvas></section>';
   const root = host.firstChild,
@@ -449,12 +450,14 @@ export function spectacle(
 
       g.fillStyle = "#fff";
       g.fillRect(-w, -h, 2 * w, 2 * h);
-      const height = Math.min(h * 1.36, w * 1.68);
+      // Keep the new halo in frame and the face above the two glyphs on phones.
+      const height = Math.min(h * 1.38, w * 1.26);
+      const width = (height * img.naturalWidth) / img.naturalHeight;
       g.drawImage(
         img,
-        (-height * img.width) / img.height / 2,
-        -height * 0.065 - h * 0.41,
-        (height * img.width) / img.height,
+        -width / 2,
+        Math.max(0, h - height) * 0.42 - h / 2,
+        width,
         height,
       );
       g.restore();
@@ -551,6 +554,28 @@ export function spectacle(
     else if (t < 10) opening(t, w, h);
     else triumph(t, w, h);
   }
+  function takePoster() {
+    // Re-render at the same instant for a consistent share, even after a dropped
+    // frame. Read the WebGL layer in this task, before its buffer is discarded.
+    paint(34);
+    const poster = document.createElement("canvas");
+    poster.width = canvas.width;
+    poster.height = canvas.height;
+    const ctx = poster.getContext("2d", { alpha: false });
+    ctx.drawImage(canvas, 0, 0);
+    if (title) {
+      const px = Math.min(canvas.width, canvas.height) / 540;
+      ctx.shadowColor = "#1e0428d9";
+      ctx.shadowOffsetY = 7 * px;
+      ctx.shadowBlur = 13 * px;
+      ctx.drawImage(title.canvas, 0, 0);
+      ctx.shadowColor = "#431344";
+      ctx.shadowOffsetY = 3 * px;
+      ctx.shadowBlur = 0;
+      ctx.drawImage(title.canvas, 0, 0);
+    }
+    return poster;
+  }
   return new Promise((resolve) => {
     let elapsed = 0,
       since,
@@ -560,12 +585,13 @@ export function spectacle(
     function tick() {
       if (since === undefined) return;
       const t = elapsed + (performance.now() - since) / 1000;
-      if (t >= seconds) {
+      if (stillOnly || t >= seconds) {
         document.removeEventListener("visibilitychange", sync);
         stop?.();
+        const poster = collapse ? null : takePoster();
         title?.dispose();
         root.remove();
-        resolve();
+        resolve(poster);
         return;
       }
       if (Math.floor(t) !== beat) {

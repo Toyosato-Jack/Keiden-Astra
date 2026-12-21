@@ -15,6 +15,8 @@ import {
   revealLine,
   collectionKey,
   resetRecords,
+  clearMessages,
+  reachedTerminus,
 } from "./ending.js";
 import { simulation, length } from "./engine.js";
 const saved = new Map();
@@ -80,11 +82,11 @@ for (let r = 1; r <= 6; r++) {
   const start = idol.d;
   while (!idol.end && sim.time < 680) {
     sim.tick();
-    assert.equal(idol.vv, 300 / 3.6);
+    assert.equal(idol.vv, 1000 / 3.6);
   }
   assert.equal(idol.lap, 20);
   assert.ok(
-    Math.abs(idol.end - (length(job.p.c) * 20 - start) / (300 / 3.6)) < 0.001,
+    Math.abs(idol.end - (length(job.p.c) * 20 - start) / (1000 / 3.6)) < 0.001,
   );
   assert.equal(sim.cars[job.client - 1].markers.length, 20);
   if (r === 6) {
@@ -96,6 +98,38 @@ for (let r = 1; r <= 6; r++) {
     assert.equal(readCollection(storage).hits, 24);
   }
 }
+// A login can start a special race with a fresh or unfinished archive.
+for (let c = 0; c < 4; c++) {
+  saved.set(collectionKey, JSON.stringify({ hits: 7, seen: [12] }));
+  assert.equal(clearMessages(storage), false);
+  const g = { money: 5400, bets: [{ t: 1, unit: 3, keys: ["1"] }] };
+  const pending = assign(g, storage, 393 + c);
+  const job = assign(g, storage, 1311 + c, true);
+  assert.equal(job.resume, pending);
+  assert.equal(assign(g, storage, 1, true), job);
+  const sim = simulation({ ...job.p, c });
+  const idol = sim.cars[job.idol - 1];
+  const d = idol.d;
+  while (!idol.end && sim.time < 190) {
+    sim.tick();
+    assert.equal(idol.vv, 1000 / 3.6);
+  }
+  assert.equal(idol.lap, 20);
+  assert.ok(Math.abs(idol.end - ((length(c) * 20 - d) * 3.6) / 1000) < 0.001);
+  const cut = newCut("idol", 0);
+  cut.last = true;
+  countAttack(cut, storage, () => 0);
+  revealLine(cut, storage);
+  const record = readCollection(storage);
+  assert.equal(reachedTerminus(record), true);
+  assert.deepEqual(record.seen, [12, 1]);
+  assert.equal((archive(record, true).match(/？？？/g) || []).length, 18);
+  const before = JSON.stringify(g);
+  saved.set("keiden3", before);
+  assert.equal(clearMessages(storage), true);
+  assert.deepEqual(readCollection(storage), { hits: 8, seen: [] });
+  assert.equal(storage.getItem("keiden3"), before);
+}
 console.log(
-  "PASS: help, rescue draws, silent turns, event cadence, 10 camera targets, 20 laps at 300 km/h, all messages",
+  "PASS: help, rescue draws, silent turns, event cadence, 10 camera targets, 20 laps at 1000 km/h, all messages",
 );

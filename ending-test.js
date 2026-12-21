@@ -50,7 +50,8 @@ assert.ok(
   poolAt(finale.photo) > 0 && poolAt(finale.photo) < poolAt(finale.turn),
 );
 assert.equal(memories.length, 20);
-const full = process.argv.includes("--complete");
+const override = process.argv.includes("--override");
+const full = override || process.argv.includes("--complete");
 const silent = process.argv.includes("--silent");
 const data = new Map([[collectionKey, '{"seen":[0,21,5,5,"3"],"hits":-2}']]);
 const db = {
@@ -148,7 +149,7 @@ try {
         "IMG_5482.jpeg",
         "IMG_5484.jpeg",
         "IMG_5485.jpeg",
-        "IMG_5515.jpeg",
+        "terminus-angel.jpeg",
       ].includes(filename)
     )
       return route.abort();
@@ -209,27 +210,29 @@ try {
     }, ms);
   await p.goto("http://localhost/index.html");
   // In this draw the idol starts in the near lane, along the standard camera ray.
-  const job = full
-    ? assign(
-        {},
-        {
-          getItem: () =>
-            JSON.stringify({
-              seen: Array.from({ length: 19 }, (_, i) => i + 1),
-              hits: 19,
-              turns: 2,
-            }),
-        },
-        74340060,
-      )
-    : makeContract(74340060, 1);
-  const initial = full || silent ? 19 : 10;
+  const job = override
+    ? assign({}, null, 74340060, true)
+    : full
+      ? assign(
+          {},
+          {
+            getItem: () =>
+              JSON.stringify({
+                seen: Array.from({ length: 19 }, (_, i) => i + 1),
+                hits: 19,
+                turns: 2,
+              }),
+          },
+          74340060,
+        )
+      : makeContract(74340060, 1);
+  const initial = override ? 0 : full || silent ? 19 : 10;
   await p.evaluate(
     ({ job, initial, full }) => {
       localStorage["keiden.ending"] = JSON.stringify({
         seen: Array.from({ length: initial }, (_, k) => k + 1),
         hits: initial,
-        ...(full ? { turns: 2 } : {}),
+        ...(full && initial === 19 ? { turns: 2 } : {}),
       });
       const g = JSON.parse(localStorage.keiden3);
       g.history = { 3: 5 };
@@ -251,8 +254,11 @@ try {
       "LAST CHANS( ◠‿◠ )",
     );
     await click("help");
-    assert.equal(await p.locator(".archive li.read").count(), 19);
-    assert.equal(await p.locator(".archive li.unknown").count(), 1);
+    assert.equal(await p.locator(".archive li.read").count(), initial);
+    assert.equal(
+      await p.locator(".archive li.unknown").count(),
+      override ? 0 : 1,
+    );
     await click("close");
     await click("home");
     assert.equal(await p.locator("#app button").textContent(), "ラスト");
@@ -336,7 +342,8 @@ try {
     await p.waitForSelector("#cinematic", { state: "attached" });
     assert.equal(await p.locator(".signalLoss").count(), 0);
     chosen = memories.indexOf(await p.locator(".lastWords").textContent());
-    assert.equal(chosen, 19);
+    if (override) assert.ok(chosen >= 0 && chosen < 20);
+    else assert.equal(chosen, 19);
     const stamp = await p.evaluate(() => window.tick);
     for (const n of [5, 14, 22, 26, 34, 39.8]) await frame(stamp + n * 1000);
     assert.equal(await p.locator("#cinematic canvas").count(), 2);
@@ -458,14 +465,45 @@ try {
   assert.equal(links.length, 2);
   for (const link of links) assert.equal(link.includes(phrase), full);
   assert.ok(
-    (await p.locator(".preview").getAttribute("alt")).includes(verdict),
+    (await p.locator(".preview").getAttribute("alt")).includes(
+      full ? "終点" : verdict,
+    ),
   );
+  if (full) {
+    assert.equal(await p.locator(".shareCard h2").textContent(), "終点を共有");
+    assert.match(
+      await p.locator("a[download]").getAttribute("download"),
+      /^KEIDEN-terminus-/,
+    );
+    await p.locator(".preview").evaluate((i) => i.decode());
+    assert.ok(
+      await p
+        .locator(".preview")
+        .evaluate((i) => i.naturalHeight > i.naturalWidth),
+    );
+    assert.equal(
+      (await p.locator(".preview").getAttribute("alt")).includes(verdict),
+      false,
+    );
+  }
   await click("sendImage");
   assert.equal(
     (await p.evaluate(() => window.sharedText)).includes(phrase),
     full,
   );
   assert.equal(await p.evaluate(() => window.attachment.type), "image/png");
+  assert.ok(
+    await p.evaluate(async () => {
+      const png = await (
+        await fetch(document.querySelector(".preview").src)
+      ).blob();
+      return (
+        png.size === window.attachment.size &&
+        window.attachment.name ===
+          document.querySelector("a[download]").download
+      );
+    }),
+  );
   assert.ok(await p.evaluate(() => window.attachment.size > 100000));
   assert.equal(await p.evaluate(() => localStorage.getItem("keiden3")), null);
   await p.reload();
@@ -486,10 +524,26 @@ try {
       ...(silent ? [] : [chosen + 1]),
     ],
     ...(silent ? { turns: 1 } : {}),
+    ...(override ? { terminus: true } : {}),
   });
   if (full) {
     await click("help");
-    assert.equal(await p.locator(".archive li.read").count(), 20);
+    assert.equal(await p.locator(".archive li.read").count(), initial + 1);
+    const before = await p.evaluate(() => localStorage.keiden3);
+    await click("clearMessages");
+    await click("backToHelp");
+    assert.equal(await p.locator(".archive li.read").count(), initial + 1);
+    await click("clearMessages");
+    await click("eraseMessages");
+    assert.equal(await p.locator(".archive").count(), 0);
+    assert.equal(await p.evaluate(() => localStorage.keiden3), before);
+    await p.reload();
+    await click("help");
+    assert.equal(await p.locator('[data-act="clearMessages"]').count(), 0);
+    assert.deepEqual(
+      await p.evaluate(() => JSON.parse(localStorage["keiden.ending"])),
+      { hits: initial + 1, seen: [] },
+    );
   }
   assert.deepEqual(errors, []);
   console.log(

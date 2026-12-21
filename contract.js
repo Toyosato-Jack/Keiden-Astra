@@ -1,4 +1,5 @@
 import {
+  lastSpeedKmh,
   program,
   market,
   odds,
@@ -76,7 +77,7 @@ export function contractUI(job, fmt, num, btn) {
  <h2>依頼者の電券　単勝 ${num(job.client)} ${names[job.p.trains[job.client - 1].id]}</h2><p>依頼者が ${job.last ? "5000兆円" : fmt(job.stake)} を購入済み。あなたの資金からの購入はありません。</p>
  ${
    job.last
-     ? '<div class="finalRules"><b>G1　／　20周</b><p>♥ は時速300kmで走行。バレバレメーターは0固定。♥ の入線で次の依頼へ。</p><p>依頼車に命中すると、集めたメッセージを含む競電の全記録が消えます。</p></div>'
+     ? `<div class="finalRules"><b>G1　／　20周</b><p>♥ は時速${lastSpeedKmh}kmで走行。バレバレメーターは0固定。♥ の入線で次の依頼へ。</p><p>依頼車に命中すると、集めたメッセージを含む競電の全記録が消えます。</p></div>`
      : `<div class="between"><b>報酬割合</b><div class="rate">${[5, 10, 20, 30].map((r) => btn(r + "%", "rate " + r, r === job.rate ? "on" : "", job.locked)).join("")}</div></div>
  <div class="terms"><div>的中報酬<strong class="gold">＋${fmt(q.bonus)}</strong></div><div>失敗時の賠償<strong class="scarlet">−${fmt(q.fine)}</strong></div></div>
  <p>依頼の編成を１着に。依頼車への命中は即時に賠償。残高ゼロで終了。同じ依頼での二重請求はありません。<b class="heart"> ♥ </b>は現役アイドル。命中で両モードの所持金とレース記録を消去。</p>

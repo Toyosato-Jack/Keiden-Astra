@@ -306,6 +306,7 @@ function advanceLimit(x, other) {
   }
   return limit;
 }
+export const lastSpeedKmh = 1000;
 export function simulation(P) {
   let { c, w, laps = 2 } = P,
     L = length(c),
@@ -350,7 +351,7 @@ export function simulation(P) {
         continue;
       }
       if (x.express) {
-        x.vv = 300 / 3.6;
+        x.vv = lastSpeedKmh / 3.6;
         x.state = "特別通過";
         const left = L * laps - x.d;
         if (left <= x.vv * 0.05) x.end = time - 0.05 + left / x.vv;

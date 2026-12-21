@@ -6,6 +6,9 @@ import { buildSync } from "esbuild";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { rescuePrompts } from "./last.js";
+// Optional end-to-end login test, supplied locally and never bundled.
+const password = process.env.KEIDEN_TEST_PASSWORD;
+delete process.env.KEIDEN_TEST_PASSWORD;
 let source = fs
   .readFileSync("app.js", "utf8")
   .replace(
@@ -29,6 +32,11 @@ const html = fs
     /<script>[\s\S]*?<\/script>/,
     () =>
       "<script>" + script.replaceAll("</script", "<\\/script") + "</script>",
+  );
+if (password)
+  assert.ok(
+    !html.includes(password) &&
+      !fs.readFileSync("index.html", "utf8").includes(password),
   );
 const browser = process.env.WEBKIT_BIN
   ? await webkit.launch({ executablePath: process.env.WEBKIT_BIN })
@@ -67,6 +75,22 @@ try {
       a,
     );
   await p.goto("http://localhost/index.html");
+  await click("help");
+  assert.equal(await p.locator('[data-act="clearMessages"]').count(), 0);
+  await click("admin");
+  assert.equal(await p.evaluate(() => document.activeElement.id), "accessKey");
+  const field = p.locator("#accessKey");
+  await field.fill("incorrect for this test");
+  await field.press("Enter");
+  await p.waitForSelector("#accessError:not(:empty)", {
+    state: "attached",
+    timeout: 4000,
+  });
+  assert.match(await p.locator("#accessError").textContent(), /違います/);
+  assert.equal(await field.inputValue(), "");
+  assert.equal(await p.locator("#forceLast").count(), 0);
+  await click("backToHelp");
+  await click("close");
   await p.evaluate(() => {
     const g = JSON.parse(localStorage.keiden3);
     Object.assign(g, { r: 6, offerRace: 6, money: 1900, missionR: 2 });
@@ -124,7 +148,7 @@ try {
     for (let i = 1; i <= 30; i++) jump(16100 + 500 * i);
   });
   assert.equal(await p.locator("#risk").textContent(), "0%");
-  assert.ok((await p.locator(".board").textContent()).includes("300"));
+  assert.ok((await p.locator(".board").textContent()).includes("1000"));
   assert.equal(await p.locator('[data-act="skip"]').isVisible(), false);
   await p.evaluate(() => {
     for (let i = 31; i < 340 && document.querySelector(".hud"); i++)
@@ -146,6 +170,57 @@ try {
     }),
     [1900, 3, false, 19, 0],
   );
+  if (password) {
+    // A pending regular contract and partial collection survive an escape.
+    await p.evaluate(() => {
+      localStorage["keiden.ending"] = JSON.stringify({ seen: [4, 9], hits: 7 });
+    });
+    const before = await p.evaluate(() => JSON.parse(localStorage.keiden3));
+    await click("home");
+    await click("help");
+    await click("admin");
+    await field.fill(password);
+    await field.press("Enter");
+    await p.waitForSelector("#forceLast", { state: "attached", timeout: 5000 });
+    await click("applyAdmin");
+    assert.equal(await p.locator(".assignment").count(), 0);
+    await click("admin");
+    await p.evaluate(() => document.querySelector("#forceLast").click());
+    assert.equal(await p.locator(".lastCaution").isVisible(), true);
+    await click("applyAdmin");
+    assert.ok(await p.locator(".finalRules").isVisible());
+    assert.match(await p.locator(".finalRules").textContent(), /時速1000km/);
+    assert.ok(
+      !(await p.evaluate(
+        (s) => JSON.stringify(localStorage).includes(s),
+        password,
+      )),
+    );
+    await click("go");
+    await p.waitForSelector(".parade", { state: "attached", timeout: 30000 });
+    await p.evaluate(() => {
+      jump(200000);
+      jump(216000);
+      for (let i = 1; i < 400 && document.querySelector(".hud"); i++)
+        jump(216000 + i * 500);
+    });
+    assert.equal(await p.locator(".assignment").count(), 1);
+    assert.equal(await p.locator(".finalRules").count(), 0);
+    const after = await p.evaluate(() => JSON.parse(localStorage.keiden3));
+    assert.deepEqual(after, before);
+    assert.deepEqual(
+      await p.evaluate(() => JSON.parse(localStorage["keiden.ending"])),
+      { seen: [4, 9], hits: 7 },
+    );
+    await click("home");
+    await click("help");
+    await click("admin");
+    assert.equal(await field.count(), 1);
+    assert.equal(await field.inputValue(), "");
+    console.log(
+      "PASS: password, one-race override, restored assignment, relock, no stored password",
+    );
+  }
   assert.deepEqual(errors, []);
   console.log(
     "PASS: rescue cancel, reload, five prompts, title lock, G1, fixed risk, escape and next contract",

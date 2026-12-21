@@ -110,9 +110,24 @@ export function readCollection(storage) {
     ? Math.max(data.hits, seen.length)
     : seen.length;
   const record = { seen, hits };
+  // A one-race override can reach the terminus before the archive is complete.
+  if (data?.terminus === true && seen.length < memories.length)
+    record.terminus = true;
   if (seen.length === memories.length - 1 && [1, 2].includes(data?.turns))
     record.turns = data.turns;
   return record;
+}
+export function reachedTerminus(record) {
+  return record.terminus === true || record.seen.length === memories.length;
+}
+export function clearMessages(storage) {
+  const record = readCollection(storage);
+  if (!reachedTerminus(record)) return false;
+  storage.setItem(
+    collectionKey,
+    JSON.stringify({ hits: record.hits, seen: [] }),
+  );
+  return true;
 }
 function drawLine(seen, random) {
   const pool = memories.map((_, i) => i).filter((i) => !seen.includes(i + 1));
@@ -138,6 +153,8 @@ export function revealLine(cut, storage) {
     seen: [...new Set([...saved.seen, ...seen, cut.line + 1])],
   };
   cut.remaining = memories.length - record.seen.length;
+  if (cut.remaining && (cut.last || saved.terminus || cut.collection.terminus))
+    record.terminus = true;
   if (storage) storage.setItem(collectionKey, JSON.stringify(record));
 }
 export function remainingLabel(count) {

@@ -1,5 +1,10 @@
 // One draw per race, independent of redraws, the amount bet and page reloads.
-import { collectionKey, memories, readCollection } from "./ending.js";
+import {
+  collectionKey,
+  memories,
+  readCollection,
+  reachedTerminus,
+} from "./ending.js";
 import { makeContract } from "./contract.js";
 
 export const rescuePrompts = [
@@ -26,16 +31,20 @@ export function advanceOffer(bank) {
   }
 }
 export const finalStake = 5000 * 1e12;
-export function assign(bank, storage, seed) {
-  if (bank.assignment) return bank.assignment;
+export function assign(bank, storage, seed, forceLast = false) {
+  const pending = bank.assignment;
+  if (pending && (!forceLast || pending.last)) return pending;
   const record = readCollection(storage);
-  const last = record.seen.length === memories.length - 1 && record.turns === 2;
+  const last =
+    forceLast ||
+    (record.seen.length === memories.length - 1 && record.turns === 2);
   const job = makeContract(
     seed,
     bank.missionR || 1,
     last ? finalStake : undefined,
   );
   if (last) {
+    if (pending) job.resume = pending;
     job.last = true;
     job.p.last = { idol: job.idol, client: job.client };
     job.p.laps = 20;
@@ -55,7 +64,7 @@ export function depart(job, storage) {
 }
 export function archive(record, title = false) {
   const count = record.seen.length;
-  if (count < (title ? memories.length : memories.length - 9)) return "";
+  if (title ? !reachedTerminus(record) : count < memories.length - 9) return "";
   return (
     '<section class="archive"><h3>全メッセージ一覧 <span>' +
     count +
@@ -120,17 +129,17 @@ export function interference() {
     }
     ctx.putImageData(pixels, 0, 0);
     fx.style.setProperty("--tear", Math.floor(Math.random() * 100) + "%");
-    if (!reduced && Math.random() < 0.52) {
+    if (!reduced && Math.random() < 0.9) {
       const nodes = document.querySelectorAll(
-        ".corrupt,.assignment .banner small,.contractTable td.left,.nightOps .board b,.nightOps .caption,.brief h2",
+        ".corrupt, .seized h1, .assignment .banner small, .assignment .banner h2, .assignment h3, .contractTable td.left, .contractTable th, .nightOps .board b, .nightOps .caption, .nightOps .sendoff small, .brief h2, .brief small",
       );
       for (const el of nodes) {
-        if (Math.random() > 0.22) continue;
+        if (Math.random() > 0.74) continue;
         const n = el.firstChild;
         if (n?.nodeType !== 3) continue;
         const text = n.nodeValue,
           changed = text.replace(/[ぁ-ヿ一-龯A-Z]/g, (ch) =>
-            Math.random() < 0.34
+            Math.random() < 0.68
               ? letters[Math.floor(Math.random() * letters.length)]
               : ch,
           );
@@ -145,7 +154,7 @@ export function interference() {
     if (enabled && !timer) {
       document.body.append(fx);
       step();
-      timer = setInterval(step, reduced ? 750 : 117);
+      timer = setInterval(step, reduced ? 750 : 96);
     }
     if (!enabled) {
       clearInterval(timer);
