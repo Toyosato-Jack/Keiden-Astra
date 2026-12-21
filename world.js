@@ -1,4 +1,5 @@
 import { makeStage } from "./stunt.js";
+import { sceneTime } from "./ending.js";
 import * as T from "three";
 import { fleet } from "./fleet.js";
 import { lightProbe } from "./studio.js";
@@ -913,7 +914,9 @@ export function world(canvas, P, S, mission = null) {
       }
       period = nf = 0;
     }
-    let t = S.time,
+    const cut = mission?.cut;
+    const film = cut?.type === "idol" ? sceneTime(cut.t) : 0;
+    let t = S.time + film,
       u = (((x.d / L) % 1) + 1) % 1,
       rem = L * 2 - x.d,
       p = mode === 6 ? path(0) : path(x.d, x.lane),
@@ -1168,7 +1171,8 @@ export function world(canvas, P, S, mission = null) {
       gl.shadowMap.autoUpdate = false;
       gl.shadowMap.needsUpdate = !!inspection || nf % 2 === 0 || nf === 1;
     }
-    stage?.draw(now);
+    // Keep the same time origin for any blast already alive at the cut.
+    stage?.draw(cut?.type === "idol" ? cut.startedAt + film * 1000 : now);
     fx.render();
     return S.cars.map((a) =>
       path(a.d - 6, a.lane).pos.applyMatrix4(cam.matrixWorldInverse),

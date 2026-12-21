@@ -1,7 +1,9 @@
 // All times are seconds of the cutscene, independent of the race multiplier.
 const blast = 2.18,
-  landing = 3.7,
-  photo = landing + 1.3,
+  slowRate = 0.4,
+  contacts = [6.38, 7.94, 8.88, 9.4],
+  landing = contacts.at(-1),
+  photo = landing + 9,
   turn = landing + 20,
   rush = turn + 1.03,
   contact = rush + 2.6;
@@ -9,6 +11,7 @@ const strikes = [contact, contact + 0.78, contact + 1.5, contact + 2.41];
 const fade = strikes.at(-1) + 0.4;
 export const finale = {
   blast,
+  contacts,
   landing,
   photo,
   turn,
@@ -23,6 +26,36 @@ export const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export function smooth(x) {
   x = clamp01(x);
   return x * x * (3 - 2 * x);
+}
+// Integrate the time scale so that particles never jump at either transition.
+export function sceneTime(t) {
+  return t - (1 - slowRate) * Math.max(0, Math.min(t, landing) - blast);
+}
+
+// A ballistic arc ends at the first touch. Remaining travel on the platform
+// is in metres, independent of how far away the selected train was.
+const travel = [0.62, 0.24, 0.072, 0];
+export function flightAt(t) {
+  const leg = contacts.findIndex((end) => end > t);
+  if (leg === -1)
+    return { approach: 1, remaining: 0, lift: 0, roll: 0, pitch: 0 };
+  const from = leg === 0 ? blast : contacts[leg - 1];
+  const seconds = (contacts[leg] - from) * slowRate;
+  const u = clamp01(((t - from) * slowRate) / seconds);
+  const lift = 0.5 * 9.81 * seconds * seconds * u * (1 - u);
+  const swing = 4 * u * (1 - u);
+  const tilt = leg === 0 ? -0.46 : [0, 0.32, -0.16, 0.06][leg];
+  return {
+    approach: leg === 0 ? u : 1,
+    remaining:
+      leg === 0 ? travel[0] * u : travel[leg - 1] * (1 - u) + travel[leg] * u,
+    lift,
+    roll: tilt * swing,
+    pitch: leg === 0 ? 0.37 * (1 - u) : -tilt * 0.39 * swing,
+  };
+}
+export function poolAt(t) {
+  return Math.sqrt(clamp01((t - landing) / 17));
 }
 export function impactAt(t) {
   let count = 0,
@@ -39,8 +72,25 @@ export function impactAt(t) {
   }
   return { count, side, reach, recoil };
 }
-export function newCut(type, now) {
-  return { type, previous: now, t: 0, impacts: 0, pulse: 0 };
+export const memories = [
+  "ごめん、俺も行くから、あっちでずっと一緒にいよう。",
+  "今日勝ったら、プロポーズ、する予定だった。",
+  "まだ、スタート地点に立ったばかりなのに",
+  "俺は、、、なんで闇に手をだしてしまったんだ",
+  "おまえは、ひとのこころがない、ごみが！",
+  "悪い社会に手を染めた、お前が許さない！",
+];
+export function newCut(type, now, random = Math.random) {
+  const cut = {
+    type,
+    startedAt: now,
+    previous: now,
+    t: 0,
+    impacts: 0,
+    pulse: 0,
+  };
+  if (type === "idol") cut.line = Math.floor(random() * memories.length);
+  return cut;
 }
 // Prevent a suspended tab or a stalled GPU from jumping over the capture or any hit.
 export function advance(cut, now) {
@@ -51,7 +101,7 @@ export function advance(cut, now) {
   let t = before + dt;
   for (const checkpoint of [
     blast,
-    landing,
+    ...contacts,
     photo,
     turn,
     rush,
@@ -59,7 +109,7 @@ export function advance(cut, now) {
     fade,
     finale.black,
   ]) {
-    if (before < checkpoint && t >= checkpoint) {
+    if (before < checkpoint && t + 1e-9 >= checkpoint) {
       t = checkpoint;
       break;
     }
@@ -72,10 +122,87 @@ export function resetRecords(storage) {
   storage.removeItem("keiden3");
   storage.removeItem("keiden.title");
 }
-const lastLine = "全データを消しました・・・";
-const duration = 10_000;
-export async function playEpilogue(host, audio, score) {
-  const buffer = await score;
+// Safari may suspend a tab while the ending is playing. Resume both clocks together.
+async function playCard(animations, audio, buffer, duration, lead = 0) {
+  const fade = animations[0];
+  let stopSound;
+  function sync() {
+    stopSound?.();
+    stopSound = null;
+    for (const animation of animations) {
+      if (animation.playState === "finished") continue;
+      if (document.hidden) animation.pause();
+      else if (animation.playState === "paused") animation.play();
+    }
+    const elapsed = Number(fade.currentTime) || 0;
+    const offset = Math.max(0, elapsed - lead);
+    if (!document.hidden && elapsed < duration) {
+      stopSound = audio?.playClip(
+        buffer,
+        offset / 1000,
+        (duration - Math.max(lead, elapsed)) / 1000,
+        Math.max(0, lead - elapsed) / 1000,
+      );
+    }
+  }
+  document.addEventListener("visibilitychange", sync);
+  sync();
+  try {
+    await fade.finished;
+  } finally {
+    document.removeEventListener("visibilitychange", sync);
+    stopSound?.();
+  }
+}
+
+// Only decode the chosen reply. The caption and the voice use the same draw.
+export async function playEpilogue(host, audio, cut) {
+  const shout = await cut.tracks?.shout;
+  const shoutTime = Math.max(3200, Math.ceil((shout?.duration ?? 0) * 1000));
+  host.innerHTML =
+    '<div class="vengeanceText"><div><b>うらむぞおりゃ！</b></div></div>';
+  const card = host
+    .querySelector(".vengeanceText > div")
+    .animate([{ opacity: 1 }, { opacity: 1, offset: 0.78 }, { opacity: 0 }], {
+      duration: shoutTime,
+      fill: "both",
+    });
+  await playCard([card], audio, shout, shoutTime);
+
+  const voice = await cut.tracks?.line;
+  const lead = 2100;
+  const time = lead + Math.ceil((voice?.duration ?? 5.3) * 1000) + 940;
+  host.innerHTML =
+    '<section class="confession"><div><p>実はあの運転手は、俺の婚約者だった・・・</p><p></p></div></section>';
+  const confession = host.querySelector(".confession > div");
+  const subtitle = confession.lastElementChild;
+  subtitle.textContent = memories[cut.line];
+  await playCard(
+    [
+      confession.animate(
+        [
+          { opacity: 0 },
+          { opacity: 1, offset: 1750 / time },
+          { opacity: 1, offset: 1 - 910 / time },
+          { opacity: 0 },
+        ],
+        { duration: time, fill: "both", easing: "linear" },
+      ),
+      subtitle.animate([{ opacity: 0 }, { opacity: 1 }], {
+        delay: lead,
+        duration: 600,
+        fill: "both",
+      }),
+    ],
+    audio,
+    voice,
+    time,
+    lead,
+  );
+
+  const lastLine = "全データを消しました・・・";
+  const duration = 10_000;
+  const buffer = await cut.tracks?.score;
   host.innerHTML =
     '<section class="epilogue"><div><b>完</b><p></p></div></section>';
   const ink = host.querySelector(".epilogue > div");
@@ -107,33 +234,7 @@ export async function playEpilogue(host, audio, score) {
       }),
     );
   });
-  // Safari may suspend a tab while the ending is playing. Resume both clocks together.
-  let stopSound;
-  function sync() {
-    stopSound?.();
-    stopSound = null;
-    for (const animation of animations) {
-      if (animation.playState === "finished") continue;
-      if (document.hidden) animation.pause();
-      else if (animation.playState === "paused") animation.play();
-    }
-    const offset = Number(fade.currentTime) || 0;
-    if (!document.hidden && offset < duration) {
-      stopSound = audio?.playRequiem(
-        buffer,
-        offset / 1000,
-        (duration - offset) / 1000,
-      );
-    }
-  }
-  document.addEventListener("visibilitychange", sync);
-  sync();
-  try {
-    await fade.finished;
-  } finally {
-    document.removeEventListener("visibilitychange", sync);
-    stopSound?.();
-  }
+  await playCard(animations, audio, buffer, duration);
 }
 
 export const verdict = "お前は人の心がないゴミ";

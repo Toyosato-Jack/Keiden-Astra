@@ -1,4 +1,4 @@
-import { finale, impactAt, smooth } from "./ending.js";
+import { finale, flightAt, impactAt, poolAt, smooth } from "./ending.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 const V = (...p) => new T.Vector3(...p),
@@ -192,6 +192,49 @@ function burst(scene, cam, texture, point) {
     return true;
   };
 }
+// A fixed wet footprint on the tread. Advancing the edge through a distance
+// field keeps the older contours still as the pool spreads around the torso.
+function bloodPool() {
+  const material = new T.ShaderMaterial({
+    uniforms: { extent: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 vUv;
+      void main(){
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform float extent;
+      void main(){
+        vec2 p=(vUv-.5)*2.6;
+        float ripple=sin(47.*p.x+17.*p.y)*sin(51.*p.y-9.*p.x);
+        vec2 flow=p+.092*sin(p.yx*6.+vec2(.4,1.))+
+          .031*sin(p.yx*16.+p*4.)+.011*ripple;
+        float d=length(flow);
+        d=min(d,.36+length((flow-vec2(.44,-.18))*vec2(1.25,1.62)));
+        d=min(d,.49+length((flow-vec2(-.58,.35))*vec2(1.51,1.24)));
+        d+=.022*sin(19.*p.x+21.*p.y)*sin(9.*p.x-27.*p.y);
+        float depth=extent-d;
+        float edge=max(.005,fwidth(d));
+        if(depth < -edge) discard;
+        vec3 ink=mix(vec3(.33,.0025,.005),vec3(.076,.0007,.002),smoothstep(.0,.55,depth));
+        float glint=(1.-smoothstep(.0,.023,abs(depth-.016)))*
+          smoothstep(.25,.98,sin(p.x*13.+p.y*10.));
+        ink *= .84+.066*ripple+.09*sin(p.x*9.+p.y*5.);
+        gl_FragColor=vec4(ink+glint*vec3(.16,.042,.034),.97*smoothstep(-edge,edge,depth));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const pool = new T.Mesh(new T.PlaneGeometry(2.25, 1.94), material);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(-0.24, -0.0035, 0.02);
+  pool.renderOrder = 1;
+  return pool;
+}
 // A clear tread at the camera aisle, with recessed seams and an elliptical contact shadow.
 function landingSurface(point) {
   const floor = new T.Group();
@@ -208,7 +251,7 @@ function landingSurface(point) {
   gradient.addColorStop(1, "#0000");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 256, 256);
-  const contact = new T.Group();
+  const pool = bloodPool();
   const shadow = new T.Mesh(
     new T.PlaneGeometry(2.38, 1.26),
     new T.MeshBasicMaterial({
@@ -219,10 +262,10 @@ function landingSurface(point) {
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.set(0.02, -0.002, 0.08);
-  contact.add(shadow);
-  floor.add(contact);
+  shadow.renderOrder = 2;
+  floor.add(shadow, pool);
   const mat = new T.MeshStandardMaterial({ color: 0x454852, roughness: 0.89 });
-  const surface = new T.Mesh(new T.BoxGeometry(3.2, 0.58, 2.76), mat);
+  const surface = new T.Mesh(new T.BoxGeometry(3.2, 0.58, 3.2), mat);
   surface.position.y = -0.297;
   surface.receiveShadow = true;
   floor.add(surface);
@@ -233,7 +276,7 @@ function landingSurface(point) {
     seam.position.set(0, -0.006, i * 0.32);
     floor.add(seam);
   }
-  return floor;
+  return { floor, shadow, pool };
 }
 
 export function makeStage({ scene, cam, dyn, path, batches, mission }) {
@@ -282,7 +325,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
   const crowd = Object.values(batches).filter((b) => b.mat === "people");
   const eye = path(2, -3.08, 4.74).pos;
   const focus = eye.clone().add(V(-0.13, -1.62, 1.32));
-  const floor = landingSurface(focus);
+  const { floor, shadow, pool } = landingSurface(focus);
   scene.add(floor);
   const people = new Set();
   for (const b of crowd) for (const part of b.items) people.add(part.person);
@@ -410,7 +453,8 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       blasts.push(burst(scene, cam, texture, origin));
       thrown = true;
     }
-    const u = clamp((t - finale.blast) / (finale.landing - finale.blast));
+    const flight = flightAt(t);
+    const u = flight.approach;
     const hold = clamp((t - finale.landing) / (finale.turn - finale.landing));
     const pivot = smooth((t - finale.turn) / (finale.rush - finale.turn));
     const wide = clamp((cam.aspect - 1.2) / 0.62);
@@ -418,16 +462,24 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     const portrait = cam.aspect < 0.91;
     down.visible = true;
     floor.visible = true;
-    down.position.copy(origin).lerp(focus, u);
-    down.position.y +=
-      Math.sin(u * Math.PI) * Math.min(6, eye.distanceTo(origin) * 0.25);
+    const incoming = direction.subVectors(origin, focus).setY(0).normalize();
+    down.position
+      .copy(origin)
+      .lerp(focus, u)
+      .addScaledVector(incoming, flight.remaining);
+    down.position.y += flight.lift;
     const angle = portrait ? 1.62 : -0.26;
-    down.rotation.set(
-      -0.38 * Math.sin(u * Math.PI),
-      angle * u + 0.19 * (1 - u),
-      0.37 * (1 - u),
-    );
-    floor.children[0].rotation.y = angle;
+    const yaw = angle * u + 0.19 * (1 - u);
+    down.rotation.set(flight.roll, yaw, flight.pitch, "YXZ");
+    shadow.position.subVectors(down.position, focus).setY(-0.002);
+    shadow.rotation.set(-Math.PI / 2, yaw, 0, "YXZ");
+    shadow.material.opacity = smooth((u - 0.87) / 0.13) / (1 + flight.lift * 3);
+    pool.visible = t > finale.landing;
+    if (pool.visible) {
+      pool.rotation.set(-Math.PI / 2, angle, 0, "YXZ");
+      pool.position.set(-0.24, -0.0035, 0.02).applyAxisAngle(vertical, angle);
+      pool.material.uniforms.extent.value = poolAt(t);
+    }
     const drift = cut.reduced ? 0 : smooth(hold);
     const rise = portrait ? 0.68 : 0.21,
       dolly = portrait ? 0.28 : 0.18;
@@ -435,7 +487,13 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     pos.y += (rise - dolly * drift) * u * (1 - pivot);
     pos.x +=
       0.12 * Math.sin(hold * Math.PI) * (1 - pivot) * (cut.reduced ? 0 : 1);
-    target.copy(down.position);
+    // Settle the camera over the aisle before impact, so the bounces move
+    // through the frame instead of pitching the whole stand up and down.
+    const settle = smooth((u - 0.91) / 0.09);
+    target
+      .copy(down.position)
+      .addScaledVector(incoming, -0.48 * flight.remaining * settle);
+    target.y -= 0.8 * flight.lift * settle;
     target.y += 0.12 * u;
     target.z += (0.06 - 0.12 * wide) * u;
     const hit = impactAt(t);

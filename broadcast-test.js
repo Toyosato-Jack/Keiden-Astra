@@ -15,6 +15,8 @@ const src = buildSync({
     import {names,program,simulation,length} from "./engine.js";
     import {recordings} from "./voices.js";
     import {sound} from "./sound.js";
+    import {memories,playEpilogue} from "./ending.js";
+    Object.assign(window,{memories,playEpilogue});
     Object.assign(window,{createBroadcast,raceCalls,dispatch,names,program,simulation,courseLength:length,recordings,sound});`,
     resolveDir: process.cwd(),
   },
@@ -161,6 +163,59 @@ try {
     await fx.prepare(true, trains.slice(6));
     assert(fx.say(names[15]), "changed roster");
     fx.stop();
+    // Check every random branch without touching the live game's storage.
+    const panel = document.createElement("div");
+    document.body.append(panel);
+    const heard = new Set();
+    for (let line = 0; line < memories.length; line++) {
+      const tracks = fx.prepareEnding(line);
+      const [scream, shout, reply, score] = await Promise.all([
+        tracks.scream,
+        tracks.shout,
+        tracks.line,
+        tracks.score,
+      ]);
+      for (const clip of [scream, shout, reply]) {
+        assert(
+          clip?.duration > 3 &&
+            clip.getChannelData(0).some((x) => Math.abs(x) > 0.1),
+          "silent ending clip",
+        );
+        heard.add(clip);
+      }
+      fx.mute(true);
+      assert(!fx.playClip(scream, 0, 1), "ending mute");
+      fx.mute(false);
+      const started = [];
+      const audio = {
+        playClip(clip, ...args) {
+          started.push(clip);
+          return fx.playClip(clip, ...args);
+        },
+      };
+      const done = playEpilogue(panel, audio, { tracks, line });
+      for (const name of ["vengeanceText", "confession", "epilogue"]) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const card = panel.querySelector("." + name + " > div");
+        assert(card, "missing " + name);
+        if (name === "confession")
+          assert(
+            card.lastElementChild.textContent === memories[line],
+            "caption",
+          );
+        card.getAnimations()[0].finish();
+      }
+      await done;
+      assert(
+        started.length === 3 &&
+          started[0] === shout &&
+          started[1] === reply &&
+          started[2] === score,
+        "ending order",
+      );
+    }
+    panel.remove();
+    assert(heard.size === 8, "missing or repeated ending clip");
     return { clips: all.size, goals, seconds: tail };
   });
   assert.equal(report.clips, 213);
@@ -191,7 +246,7 @@ try {
   console.log(
     "PASS",
     report,
-    "MP3, mute, skip, roster replacement, mobile preview",
+    "MP3, mute, skip, roster replacement, mobile preview, all six voiced endings",
   );
 } finally {
   await browser.close();

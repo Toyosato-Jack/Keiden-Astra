@@ -805,7 +805,12 @@ function lose(type) {
     (idol ? "" : "<section><b>GAME OVER</b><p>" + cause + "</p></section>") +
     "</div>";
   if (idol) {
-    cut.score = audio?.prepareRequiem();
+    cut.tracks = audio?.prepareEnding(cut.line);
+    cut.tracks?.scream.then((buffer) => {
+      if (mission?.cut !== cut) return;
+      cut.scream = buffer;
+      syncScream(cut);
+    });
     return;
   }
   audio?.fear();
@@ -825,9 +830,41 @@ function lose(type) {
     document.querySelector(".poster").append(poster);
   }, 3450);
 }
+function syncScream(cut) {
+  cut.stopScream?.();
+  cut.stopScream = null;
+  if (
+    document.hidden ||
+    !cut.scream ||
+    cut.t < finale.blast ||
+    cut.t >= finale.contacts[0]
+  )
+    return;
+  cut.stopScream = audio.playClip(
+    cut.scream,
+    cut.t - finale.blast,
+    finale.contacts[0] - cut.t,
+  );
+}
 document.addEventListener("visibilitychange", () => {
-  if (mission?.cut?.type === "idol") mission.cut.previous = null;
+  const cut = mission?.cut;
+  if (cut?.type !== "idol") return;
+  cut.previous = null;
+  syncScream(cut);
 });
+async function finishIdol(cut) {
+  release();
+  S = null;
+  job = null;
+  await playEpilogue(app, audio, cut);
+  app.innerHTML =
+    '<div class="television">' +
+    ["5482", "5484", "5485"]
+      .map((n) => '<img alt="" src="./IMG_' + n + '.jpeg">')
+      .join("") +
+    btn("共有", "darkshare") +
+    "</div>";
+}
 function idolScene(cut, sceneState, acc) {
   if (document.hidden) {
     cut.previous = null;
@@ -835,25 +872,20 @@ function idolScene(cut, sceneState, acc) {
   }
   const t = advance(cut, performance.now());
   if (t >= finale.end) {
-    release();
-    S = null;
-    job = null;
-    app.innerHTML = '<div class="vengeanceText"><b>うらむぞおりゃ！</b></div>';
-    setTimeout(async () => {
-      await playEpilogue(app, audio, cut.score);
-      app.innerHTML =
-        '<div class="television">' +
-        ["5482", "5484", "5485"]
-          .map((n) => '<img alt="" src="./IMG_' + n + '.jpeg">')
-          .join("") +
-        btn("共有", "darkshare") +
-        "</div>";
-    }, 3100);
+    void finishIdol(cut);
     return;
   }
   sceneState.sample(acc / 0.05);
   W.draw(sceneState.cars[mission.idol - 1], 6, null, look);
-  if (t === finale.blast) audio?.boom();
+  if (t === finale.blast) {
+    audio?.boom(0.48);
+    syncScream(cut);
+  }
+  const contact = finale.contacts.indexOf(t);
+  if (contact >= 0) {
+    if (!contact) syncScream(cut);
+    audio?.bounce(contact);
+  }
   if (t >= finale.landing && t < finale.turn) {
     if (!lossImage && t >= finale.photo) {
       lossImage = makeShareImage(photograph(canvas, job.r), "idol", job.r);
@@ -1260,7 +1292,7 @@ document.addEventListener("click", async (e) => {
     case "help":
       if (job) {
         modal(
-          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p><small>実況音声　VOICEVOX Nemo（男声3）</small>",
+          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p><small>実況・終幕の音声　VOICEVOX Nemo（男声1・2・3、女声2）</small>",
         );
         break;
       }

@@ -6,20 +6,54 @@ import { makeContract, prompts } from "./contract.js";
 import {
   advance,
   finale,
+  flightAt,
   impactAt,
+  memories,
   newCut,
+  poolAt,
   resetRecords,
+  sceneTime,
   verdict,
 } from "./ending.js";
 
 assert.equal(finale.turn - finale.landing, 20);
+assert.equal(finale.contacts.length, 4);
+assert.equal(finale.contacts.at(-1), finale.landing);
+assert.equal(sceneTime(finale.blast), finale.blast);
+assert.ok(Math.abs(sceneTime(finale.blast + 1) - finale.blast - 0.4) < 1e-6);
+assert.ok(
+  Math.abs(sceneTime(finale.landing + 1) - sceneTime(finale.landing) - 1) <
+    1e-6,
+);
+let apex = Infinity;
+let distance = Infinity;
+for (const [i, end] of finale.contacts.entries()) {
+  const start = i ? finale.contacts[i - 1] : finale.blast;
+  const bounce = flightAt((start + end) / 2);
+  assert.ok(bounce.lift > 0 && bounce.lift < apex);
+  apex = bounce.lift;
+  const contact = flightAt(end);
+  assert.equal(contact.lift, 0);
+  assert.equal(Math.abs(contact.pitch), 0);
+  assert.ok(contact.remaining < distance);
+  distance = contact.remaining;
+  assert.equal(poolAt(end), 0);
+}
+assert.equal(distance, 0);
+assert.ok(
+  poolAt(finale.photo) > 0 && poolAt(finale.photo) < poolAt(finale.turn),
+);
+assert.equal(memories.length, 6);
+for (let i = 0; i < 6; i++) {
+  assert.equal(newCut("idol", 0, () => (i + 0.5) / 6).line, i);
+}
 assert.ok(finale.photo > finale.landing && finale.photo < finale.turn);
 assert.equal(finale.strikes.length, 4);
 assert.ok(finale.fade > finale.strikes.at(-1));
 let cut = newCut("idol", 0);
 for (const point of [
   finale.blast,
-  finale.landing,
+  ...finale.contacts,
   finale.photo,
   finale.turn,
   finale.rush,
@@ -53,6 +87,10 @@ try {
   p.setDefaultTimeout(90000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (e) => {
+    if (e.type() === "error" && e.text().includes("Shader Error"))
+      errors.push(e.text());
+  });
   await p.route("**/*", (route) => {
     const filename = new URL(route.request().url()).pathname.slice(1);
     if (
@@ -71,8 +109,21 @@ try {
   await p.addInitScript(() => {
     // Control the frame clock without changing any game logic or sending shares.
     window.tick = 0;
+    window.clips = [];
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
+      if (
+        args.length === 3 &&
+        this.buffer?.duration >= 3 &&
+        this.buffer.duration < 6
+      ) {
+        window.clips.push({
+          length: this.buffer.duration,
+          offset: args[1],
+          delay: Math.max(0, args[0] - this.context.currentTime),
+          channels: this.buffer.numberOfChannels,
+        });
+      }
       if (this.buffer && Math.abs(this.buffer.duration - 10) < 0.08) {
         window.music = {
           seconds: this.buffer.duration,
@@ -140,6 +191,9 @@ try {
   await click("aim");
   await frame(18050);
   assert.match(await p.locator("#readout").textContent(), /♥/);
+  await p.evaluate(() => {
+    window.clips = [];
+  });
   await click("fire");
   assert.deepEqual(
     await p.evaluate(() => [
@@ -152,7 +206,7 @@ try {
   const play = (t) => frame(18050 + 1000 * t + 1);
   for (const t of [
     finale.blast,
-    finale.landing,
+    ...finale.contacts,
     finale.photo,
     finale.turn,
     finale.rush,
@@ -176,6 +230,24 @@ try {
     await p.locator(".vengeanceText").textContent(),
     "うらむぞおりゃ！",
   );
+  await p.waitForSelector(".confession", { state: "attached" });
+  assert.equal(
+    await p.locator(".confession p").first().textContent(),
+    "実はあの運転手は、俺の婚約者だった・・・",
+  );
+  const chosen = memories.indexOf(
+    await p.locator(".confession p").last().textContent(),
+  );
+  assert.ok(chosen >= 0);
+  const clips = await p.evaluate(() => window.clips);
+  assert.equal(clips.length, 3);
+  assert.ok(clips[0].length > 3.5 && clips[0].offset === 0);
+  assert.ok(clips[1].channels === 2 && clips[1].length > 3.1);
+  assert.ok(
+    Math.abs(clips[2].length - [5.83, 4.85, 4.43, 5.07, 5.39, 5.46][chosen]) <
+      0.09,
+  );
+  assert.ok(Math.abs(clips[2].delay - 2.1) < 0.04);
   await p.waitForSelector(".epilogue", { state: "attached" });
   const title = await p.evaluate(() => {
     const panel = document.querySelector(".epilogue > div");
@@ -221,7 +293,9 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: prompts, real hit, 20s hold, four strikes, blackout, ten-second epilogue, PNG share and local reset",
+    "PASS: real hit, slow motion, 3 bounces, 20s hold, 4 strikes, scream, shout, reply " +
+      (chosen + 1) +
+      ", ten-second epilogue, PNG share and local reset",
   );
 } finally {
   await browser.close();

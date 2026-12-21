@@ -2,6 +2,15 @@ import { createBroadcast } from "./broadcast.js";
 import g1Music from "./g1.mp3";
 import regularMusic from "./race.mp3";
 import requiemMusic from "./requiem.mp3";
+import scream from "./ending-scream.mp3";
+import shout from "./ending-vengeance.mp3";
+import line1 from "./ending-line-1.mp3";
+import line2 from "./ending-line-2.mp3";
+import line3 from "./ending-line-3.mp3";
+import line4 from "./ending-line-4.mp3";
+import line5 from "./ending-line-5.mp3";
+import line6 from "./ending-line-6.mp3";
+const lines = [line1, line2, line3, line4, line5, line6];
 export function sound() {
   let c = new (window.AudioContext || window.webkitAudioContext)(),
     master = c.createGain(),
@@ -118,16 +127,21 @@ export function sound() {
       ]);
       return track;
     },
-    prepareRequiem() {
-      return loadTrack(requiemMusic);
+    prepareEnding(index) {
+      return {
+        scream: loadTrack(scream),
+        shout: loadTrack(shout),
+        line: loadTrack(lines[index]),
+        score: loadTrack(requiemMusic),
+      };
     },
-    playRequiem(buffer, offset, duration) {
+    playClip(buffer, offset, duration, delay = 0) {
       if (!buffer || silent || offset >= buffer.duration) return;
       c.resume();
       const source = c.createBufferSource();
       source.buffer = buffer;
       source.connect(master);
-      source.start(0, offset, duration);
+      source.start(delay ? c.currentTime + delay : 0, offset, duration);
       return () => {
         source.stop();
         source.disconnect();
@@ -156,11 +170,17 @@ export function sound() {
     count(i) {
       note(i ? 690 : 1380, i ? 0.18 : 0.44, 0.17);
     },
-    boom() {
-      note(0, 1.3, 0.56);
-      note(157, 1.2, 0.54, 0, 25);
-      note(0, 0.57, 0.28, 0.12);
-      note(84, 1.9, 0.3, 0.08, 26);
+    boom(level = 1) {
+      note(0, 1.3, 0.56 * level);
+      note(157, 1.2, 0.54 * level, 0, 25);
+      note(0, 0.57, 0.28 * level, 0.12);
+      note(84, 1.9, 0.3 * level, 0.08, 26);
+    },
+    bounce(index) {
+      const level = 0.59 ** index;
+      note(0, 0.15, 0.14 * level);
+      note(137, 0.32, 0.39 * level, 0, 36);
+      note(75, 0.43, 0.21 * level, 0.041, 42);
     },
     dispatch() {
       c.resume();
