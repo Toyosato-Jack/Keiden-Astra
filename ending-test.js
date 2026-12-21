@@ -5,6 +5,11 @@ import assert from "node:assert/strict";
 import { makeContract, prompts } from "./contract.js";
 import {
   advance,
+  collectionKey,
+  countAttack,
+  readCollection,
+  revealLine,
+  remainingLabel,
   finale,
   flightAt,
   impactAt,
@@ -43,10 +48,44 @@ assert.equal(distance, 0);
 assert.ok(
   poolAt(finale.photo) > 0 && poolAt(finale.photo) < poolAt(finale.turn),
 );
-assert.equal(memories.length, 6);
-for (let i = 0; i < 6; i++) {
-  assert.equal(newCut("idol", 0, () => (i + 0.5) / 6).line, i);
+assert.equal(memories.length, 20);
+const full = process.argv.includes("--complete");
+const data = new Map([[collectionKey, '{"seen":[0,21,5,5,"3"],"hits":-2}']]);
+const db = {
+  getItem: (key) => data.get(key),
+  setItem: (key, value) => data.set(key, value),
+  removeItem: (key) => data.delete(key),
+};
+assert.deepEqual(readCollection(db), { seen: [5], hits: 1 });
+data.set(collectionKey, "broken");
+const interrupted = newCut("idol", 0);
+countAttack(interrupted, db);
+resetRecords(db);
+assert.deepEqual(readCollection(db), { seen: [], hits: 1 });
+for (let i = 1; i <= 20; i++) {
+  const scene = newCut("idol", 0);
+  countAttack(scene, db, () => 0);
+  assert.equal(scene.line, i - 1);
+  revealLine(scene, db);
+  revealLine(scene, db);
+  resetRecords(db);
+  assert.equal(scene.remaining, 20 - i);
+  assert.deepEqual(readCollection(db), {
+    seen: Array.from({ length: i }, (_, k) => k + 1),
+    hits: i + 1,
+  });
+  if (i >= 11 && i < 20)
+    assert.ok(
+      remainingLabel(scene.remaining).includes("残り" + scene.remaining + "個"),
+    );
+  else assert.equal(remainingLabel(scene.remaining), "");
 }
+const encore = newCut("idol", 0);
+countAttack(encore, db, () => 0.99);
+revealLine(encore, db);
+assert.equal(encore.line, 19);
+assert.equal(encore.remaining, 0);
+assert.equal(readCollection(db).hits, 22);
 assert.ok(finale.photo > finale.landing && finale.photo < finale.turn);
 assert.equal(finale.strikes.length, 4);
 assert.ok(finale.fade > finale.strikes.at(-1));
@@ -96,6 +135,11 @@ try {
     if (
       ![
         "index.html",
+        "last-train.mp3",
+        ...[0, 1, 2].flatMap((n) => [
+          "memory-" + n + ".webp",
+          "journey-" + n + ".mp4",
+        ]),
         "train_driver.glb",
         "train_driver_downed.glb",
         "IMG_5482.jpeg",
@@ -115,7 +159,7 @@ try {
       if (
         args.length === 3 &&
         this.buffer?.duration >= 3 &&
-        this.buffer.duration < 6
+        this.buffer.duration < 9.5
       ) {
         window.clips.push({
           length: this.buffer.duration,
@@ -124,6 +168,7 @@ try {
           channels: this.buffer.numberOfChannels,
         });
       }
+      if (this.buffer?.duration > 209) window.song = this.buffer.duration;
       if (this.buffer && Math.abs(this.buffer.duration - 10) < 0.08) {
         window.music = {
           seconds: this.buffer.duration,
@@ -142,7 +187,10 @@ try {
       value: ({ files }) => files.length === 1,
     });
     Object.defineProperty(navigator, "share", {
-      value: async ({ files }) => (window.attachment = files[0]),
+      value: async ({ files, text }) => {
+        window.sharedText = text;
+        window.attachment = files[0];
+      },
     });
   });
   const click = (act) =>
@@ -158,15 +206,23 @@ try {
   await p.goto("http://localhost/index.html");
   // In this draw the idol starts in the near lane, along the standard camera ray.
   const job = makeContract(74340060, 1);
-  await p.evaluate((job) => {
-    const g = JSON.parse(localStorage.keiden3);
-    g.history = { 3: 5 };
-    g.assignment = job;
-    g.bets = [{ t: 0, keys: ["3"], unit: 1 }];
-    localStorage.keiden3 = JSON.stringify(g);
-    localStorage["keiden.title"] = "4";
-    localStorage.other = "kept";
-  }, job);
+  const initial = full ? 19 : 10;
+  await p.evaluate(
+    ({ job, initial }) => {
+      localStorage["keiden.ending"] = JSON.stringify({
+        seen: Array.from({ length: initial }, (_, k) => k + 1),
+        hits: initial,
+      });
+      const g = JSON.parse(localStorage.keiden3);
+      g.history = { 3: 5 };
+      g.assignment = job;
+      g.bets = [{ t: 0, keys: ["3"], unit: 1 }];
+      localStorage.keiden3 = JSON.stringify(g);
+      localStorage["keiden.title"] = "4";
+      localStorage.other = "kept";
+    },
+    { job, initial },
+  );
   await p.reload();
   assert.equal(await p.isDisabled('[data-act="mystery"]'), true);
   await p.evaluate(() => document.querySelector("#adult").click());
@@ -238,48 +294,107 @@ try {
   const chosen = memories.indexOf(
     await p.locator(".confession p").last().textContent(),
   );
-  assert.ok(chosen >= 0);
+  assert.ok(chosen >= initial);
   const clips = await p.evaluate(() => window.clips);
   assert.equal(clips.length, 3);
   assert.ok(clips[0].length > 3.5 && clips[0].offset === 0);
   assert.ok(clips[1].channels === 2 && clips[1].length > 3.1);
   assert.ok(
-    Math.abs(clips[2].length - [5.83, 4.85, 4.43, 5.07, 5.39, 5.46][chosen]) <
-      0.09,
+    Math.abs(
+      clips[2].length -
+        [
+          5.83, 4.85, 4.43, 5.07, 5.39, 5.46, 5.129, 4.202, 8.186, 5.056, 6.223,
+          4.982, 5.277, 5.307, 5.137, 7.087, 7.116, 7.659, 5.494, 6.273,
+        ][chosen],
+    ) < 0.09,
   );
   assert.ok(Math.abs(clips[2].delay - 2.1) < 0.04);
-  await p.waitForSelector(".epilogue", { state: "attached" });
-  const title = await p.evaluate(() => {
-    const panel = document.querySelector(".epilogue > div");
-    return {
-      word: panel.querySelector("b").textContent,
-      line: panel.querySelector("p").textContent,
-      duration: panel.getAnimations()[0].effect.getTiming().duration,
-      delays: Array.from(
-        panel.querySelectorAll("span"),
-        (s) => s.getAnimations()[0].effect.getTiming().delay,
+  if (!full) {
+    await p.waitForSelector(".epilogue", { state: "attached" });
+    const title = await p.evaluate(() => {
+      const panel = document.querySelector(".epilogue > div");
+      return {
+        word: panel.querySelector("b").textContent,
+        line: panel.querySelector("p").textContent,
+        duration: panel.getAnimations()[0].effect.getTiming().duration,
+        delays: Array.from(
+          panel.querySelectorAll("span"),
+          (s) => s.getAnimations()[0].effect.getTiming().delay,
+        ),
+        music: window.music,
+      };
+    });
+    assert.equal(title.word, "完");
+    assert.equal(title.line, "全データを消しました・・・");
+    assert.equal(title.duration, 10000);
+    assert.equal(title.delays.length, title.line.length);
+    assert.ok(
+      title.delays.every(
+        (v, i, a) => v > 0 && v < 10000 && (!i || v > a[i - 1]),
       ),
-      music: window.music,
-    };
-  });
-  assert.equal(title.word, "完");
-  assert.equal(title.line, "全データを消しました・・・");
-  assert.equal(title.duration, 10000);
-  assert.equal(title.delays.length, title.line.length);
-  assert.ok(
-    title.delays.every((v, i, a) => v > 0 && v < 10000 && (!i || v > a[i - 1])),
-  );
-  assert.ok(Math.abs(title.music.seconds - 10) < 0.08);
-  assert.equal(title.music.offset, 0);
-  assert.equal(title.music.duration, 10);
-  await p.waitForSelector(".television", { state: "attached" });
-  assert.equal(await p.locator(".television img").count(), 3);
-  assert.equal(await p.locator(".television button").count(), 1);
+    );
+    assert.ok(Math.abs(title.music.seconds - 10) < 0.08);
+    assert.equal(title.music.offset, 0);
+    assert.equal(title.music.duration, 10);
+    await p.waitForSelector(".television", { state: "attached" });
+    assert.equal(await p.locator(".television img").count(), 3);
+    assert.equal(await p.locator(".television button").count(), 1);
+    assert.equal(await p.locator(".unread").textContent(), "残り9個");
+    assert.equal(await p.evaluate(() => window.song), undefined);
+  } else {
+    await p.waitForSelector(".credits", { state: "attached" });
+    assert.equal(await p.locator(".epilogue").count(), 0);
+    assert.ok(Math.abs((await p.evaluate(() => window.song)) - 210) < 0.08);
+    assert.equal(await p.locator(".staffRoll h3").count(), 20);
+    const start = await p.evaluate(() => window.tick);
+    for (const t of [
+      13, 25, 45, 60, 82, 95, 110, 132, 149, 161, 178, 190, 202,
+    ]) {
+      await frame(start + t * 1000);
+      if (t === 13)
+        assert.match(await p.locator(".verse").textContent(), /雨のホーム/);
+      if (t === 25) assert.equal(await p.locator(".cinema video").count(), 1);
+      if (t === 45)
+        assert.match(
+          await p.locator(".cinema img").getAttribute("src"),
+          /5482/,
+        );
+      if (t >= 178)
+        assert.equal(
+          await p
+            .locator(t === 178 ? ".special" : t === 190 ? ".fiction" : ".thank")
+            .evaluate((e) => e.style.opacity),
+          "1",
+        );
+    }
+    await frame(start + 210010);
+    await p.waitForSelector(".terminus", { state: "attached" });
+    assert.equal(await p.locator(".terminus button").count(), 1);
+    assert.equal(await p.locator(".terminus h2").textContent(), "終　点");
+    assert.equal(
+      await p.locator(".terminus p").textContent(),
+      "引き続きの賭博は、できません",
+    );
+  }
   await click("darkshare");
+  const phrase = "これが正規のエンディングです";
+  assert.equal(
+    (await p.locator("#dialog").getAttribute("data-s")).includes(phrase),
+    full,
+  );
+  const links = await p
+    .locator('dialog a[target="_blank"]')
+    .evaluateAll((links) => links.map((l) => decodeURIComponent(l.href)));
+  assert.equal(links.length, 2);
+  for (const link of links) assert.equal(link.includes(phrase), full);
   assert.ok(
     (await p.locator(".preview").getAttribute("alt")).includes(verdict),
   );
   await click("sendImage");
+  assert.equal(
+    (await p.evaluate(() => window.sharedText)).includes(phrase),
+    full,
+  );
   assert.equal(await p.evaluate(() => window.attachment.type), "image/png");
   assert.ok(await p.evaluate(() => window.attachment.size > 100000));
   assert.equal(await p.evaluate(() => localStorage.getItem("keiden3")), null);
@@ -291,11 +406,21 @@ try {
     }),
     [1, [], {}, true],
   );
+  const saved = await p.evaluate(() =>
+    JSON.parse(localStorage["keiden.ending"]),
+  );
+  assert.deepEqual(saved, {
+    hits: initial + 1,
+    seen: [...Array.from({ length: initial }, (_, k) => k + 1), chosen + 1],
+  });
   assert.deepEqual(errors, []);
   console.log(
     "PASS: real hit, slow motion, 3 bounces, 20s hold, 4 strikes, scream, shout, reply " +
       (chosen + 1) +
-      ", ten-second epilogue, PNG share and local reset",
+      (full
+        ? ", full song, credits and terminus"
+        : ", ten-second epilogue, 9 left") +
+      ", PNG, X, LINE and saved collection",
   );
 } finally {
   await browser.close();

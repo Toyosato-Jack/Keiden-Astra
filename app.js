@@ -1,4 +1,9 @@
+import { playCredits } from "./credits.js";
 import {
+  countAttack,
+  revealLine,
+  remainingLabel,
+  memories,
   advance,
   finale,
   impactAt,
@@ -782,6 +787,7 @@ function lose(type) {
     M = null;
     try {
       resetRecords(localStorage);
+      countAttack(cut, localStorage);
     } catch {
       stored = false;
     }
@@ -805,6 +811,18 @@ function lose(type) {
     (idol ? "" : "<section><b>GAME OVER</b><p>" + cause + "</p></section>") +
     "</div>";
   if (idol) {
+    if (!cut.collection) countAttack(cut, null);
+    cut.reveal = () => {
+      try {
+        revealLine(cut, localStorage);
+      } catch {
+        stored = false;
+        revealLine(cut, null);
+      }
+    };
+    if (cut.collection.seen.length >= memories.length - 1) {
+      cut.song = audio?.prepareSong();
+    }
     cut.tracks = audio?.prepareEnding(cut.line);
     cut.tracks?.scream.then((buffer) => {
       if (mission?.cut !== cut) return;
@@ -857,11 +875,21 @@ async function finishIdol(cut) {
   S = null;
   job = null;
   await playEpilogue(app, audio, cut);
+  if (cut.remaining === 0) {
+    lossText += "　これが正規のエンディングです";
+    await playCredits(app, audio, cut.song ?? audio?.prepareSong());
+    app.innerHTML =
+      '<div class="terminus"><div><h2>終　点</h2><p>引き続きの賭博は、できません</p></div>' +
+      btn("共有", "darkshare") +
+      "</div>";
+    return;
+  }
   app.innerHTML =
     '<div class="television">' +
     ["5482", "5484", "5485"]
       .map((n) => '<img alt="" src="./IMG_' + n + '.jpeg">')
       .join("") +
+    remainingLabel(cut.remaining) +
     btn("共有", "darkshare") +
     "</div>";
 }
@@ -1292,7 +1320,7 @@ document.addEventListener("click", async (e) => {
     case "help":
       if (job) {
         modal(
-          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p><small>実況・終幕の音声　VOICEVOX Nemo（男声1・2・3、女声2）</small>",
+          "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。襲撃回数と見たメッセージの番号だけが残る。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p><small>実況・終幕の音声　VOICEVOX Nemo（男声1・2・3、女声1・2）</small>",
         );
         break;
       }

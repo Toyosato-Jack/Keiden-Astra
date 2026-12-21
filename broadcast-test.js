@@ -215,7 +215,7 @@ try {
       );
     }
     panel.remove();
-    assert(heard.size === 8, "missing or repeated ending clip");
+    assert(heard.size === 22, "missing or repeated ending clip");
     return { clips: all.size, goals, seconds: tail };
   });
   assert.equal(report.clips, 213);
@@ -246,7 +246,7 @@ try {
   console.log(
     "PASS",
     report,
-    "MP3, mute, skip, roster replacement, mobile preview, all six voiced endings",
+    "MP3, mute, skip, roster replacement, mobile preview, all 20 voiced endings",
   );
 } finally {
   await browser.close();

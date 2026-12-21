@@ -10,7 +10,42 @@ import line3 from "./ending-line-3.mp3";
 import line4 from "./ending-line-4.mp3";
 import line5 from "./ending-line-5.mp3";
 import line6 from "./ending-line-6.mp3";
-const lines = [line1, line2, line3, line4, line5, line6];
+import line7 from "./ending-line-7.mp3";
+import line8 from "./ending-line-8.mp3";
+import line9 from "./ending-line-9.mp3";
+import line10 from "./ending-line-10.mp3";
+import line11 from "./ending-line-11.mp3";
+import line12 from "./ending-line-12.mp3";
+import line13 from "./ending-line-13.mp3";
+import line14 from "./ending-line-14.mp3";
+import line15 from "./ending-line-15.mp3";
+import line16 from "./ending-line-16.mp3";
+import line17 from "./ending-line-17.mp3";
+import line18 from "./ending-line-18.mp3";
+import line19 from "./ending-line-19.mp3";
+import line20 from "./ending-line-20.mp3";
+const lines = [
+  line1,
+  line2,
+  line3,
+  line4,
+  line5,
+  line6,
+  line7,
+  line8,
+  line9,
+  line10,
+  line11,
+  line12,
+  line13,
+  line14,
+  line15,
+  line16,
+  line17,
+  line18,
+  line19,
+  line20,
+];
 export function sound() {
   let c = new (window.AudioContext || window.webkitAudioContext)(),
     master = c.createGain(),
@@ -103,9 +138,15 @@ export function sound() {
       music.set(
         url,
         fetch(url)
-          .then((r) => r.arrayBuffer())
+          .then((r) => {
+            if (!r.ok) throw Error("Audio unavailable");
+            return r.arrayBuffer();
+          })
           .then((data) => c.decodeAudioData(data))
-          .catch(() => null),
+          .catch(() => {
+            music.delete(url);
+            return null;
+          }),
       );
     }
     return music.get(url);
@@ -126,6 +167,10 @@ export function sound() {
         broadcast.prepare(trains),
       ]);
       return track;
+    },
+    prepareSong() {
+      // A long stereo recording is only requested on the completion route.
+      return loadTrack("./last-train.mp3");
     },
     prepareEnding(index) {
       return {

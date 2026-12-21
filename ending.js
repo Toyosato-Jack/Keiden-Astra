@@ -79,8 +79,67 @@ export const memories = [
   "俺は、、、なんで闇に手をだしてしまったんだ",
   "おまえは、ひとのこころがない、ごみが！",
   "悪い社会に手を染めた、お前が許さない！",
+  "嘘だろ……今のレース、お前が参加だったなんて聞いてないぞ……！",
+  "指輪、まだポケットに入ったままなのに……",
+  "金なんか、最初からいらなかったんだよ……お前がいれば、それでよかったのに。",
+  "お前がレースに参加するって知ってたら、こんな依頼、絶対に受けなかった！",
+  "番号を見間違えた……たったそれだけで、俺は一番大事な人を……。",
+  "あの賭博師の口車なんかに乗った、俺が全部悪いんだよ……。",
+  "返事してくれよ……頼むから、もう一度だけ笑ってくれよ……！",
+  "こんな汚い金、何の役にも立たないじゃない……！",
+  "もう逃げない。俺も、すぐそっちで謝りに行くからな。",
+  "二人で生活できるはずだった電車を、自分の手で止めるなんて……。",
+  "賭けの駒にされて、最後はあんたまで奪われるなんて……ふざけるな！",
+  "ごめんね、守るって約束したのに、一番裏切ったのは私だった。",
+  "真っ暗だな……でも、これでやっとお前の隣に行けるか。",
+  "来世があるなら、次はただの同乗として、お前の運転する電車に乗りたいな……。",
 ];
-export function newCut(type, now, random = Math.random) {
+export const collectionKey = "keiden.ending";
+export function readCollection(storage) {
+  let data;
+  try {
+    data = JSON.parse(storage.getItem(collectionKey));
+  } catch {}
+  const valid = Array.isArray(data?.seen)
+    ? data.seen.filter(
+        (n) => Number.isInteger(n) && n >= 1 && n <= memories.length,
+      )
+    : [];
+  const seen = [...new Set(valid)];
+  const hits = Number.isSafeInteger(data?.hits)
+    ? Math.max(data.hits, seen.length)
+    : seen.length;
+  return { seen, hits };
+}
+function drawLine(seen, random) {
+  const pool = memories.map((_, i) => i).filter((i) => !seen.includes(i + 1));
+  const index = Math.floor(random() * (pool.length || memories.length));
+  return pool[index] ?? index;
+}
+// A reload during the scene counts the attack but leaves the unheard line in the draw.
+export function countAttack(cut, storage, random = Math.random) {
+  const record = readCollection(storage);
+  record.hits++;
+  cut.line = drawLine(record.seen, random);
+  cut.collection = record;
+  if (storage) storage.setItem(collectionKey, JSON.stringify(record));
+}
+export function revealLine(cut, storage) {
+  const saved = readCollection(storage);
+  const { seen, hits } = cut.collection;
+  const record = {
+    hits: Math.max(saved.hits, hits),
+    seen: [...new Set([...saved.seen, ...seen, cut.line + 1])],
+  };
+  cut.remaining = memories.length - record.seen.length;
+  if (storage) storage.setItem(collectionKey, JSON.stringify(record));
+}
+export function remainingLabel(count) {
+  return count > 0 && count <= 9
+    ? `<span class="unread" data-echo="残り${count}個">残り${count}個</span>`
+    : "";
+}
+export function newCut(type, now) {
   const cut = {
     type,
     startedAt: now,
@@ -89,7 +148,6 @@ export function newCut(type, now, random = Math.random) {
     impacts: 0,
     pulse: 0,
   };
-  if (type === "idol") cut.line = Math.floor(random() * memories.length);
   return cut;
 }
 // Prevent a suspended tab or a stalled GPU from jumping over the capture or any hit.
@@ -174,9 +232,17 @@ export async function playEpilogue(host, audio, cut) {
   const time = lead + Math.ceil((voice?.duration ?? 5.3) * 1000) + 940;
   host.innerHTML =
     '<section class="confession"><div><p>実はあの運転手は、俺の婚約者だった・・・</p><p></p></div></section>';
+
   const confession = host.querySelector(".confession > div");
   const subtitle = confession.lastElementChild;
   subtitle.textContent = memories[cut.line];
+  // Count a message when the subtitle actually appears, even if the tab was hidden.
+  const caption = subtitle.animate([{ opacity: 0 }, { opacity: 1 }], {
+    delay: lead,
+    duration: 600,
+    fill: "both",
+  });
+  const revealed = cut.reveal && caption.finished.then(() => cut.reveal());
   await playCard(
     [
       confession.animate(
@@ -188,11 +254,7 @@ export async function playEpilogue(host, audio, cut) {
         ],
         { duration: time, fill: "both", easing: "linear" },
       ),
-      subtitle.animate([{ opacity: 0 }, { opacity: 1 }], {
-        delay: lead,
-        duration: 600,
-        fill: "both",
-      }),
+      caption,
     ],
     audio,
     voice,
@@ -200,6 +262,8 @@ export async function playEpilogue(host, audio, cut) {
     lead,
   );
 
+  if (cut.reveal) await revealed;
+  if (cut.remaining === 0) return;
   const lastLine = "全データを消しました・・・";
   const duration = 10_000;
   const buffer = await cut.tracks?.score;
