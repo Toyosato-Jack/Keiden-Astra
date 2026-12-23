@@ -124,7 +124,7 @@ try {
     const featured = new Set();
     jump(0);
     for (let n = 0; n < 10; n++) {
-      jump(n * 1200 + 600);
+      jump(n * 840 + 420);
       if (
         [...document.querySelectorAll("#app button")].some(
           (e) => e.getClientRects().length,
@@ -133,7 +133,13 @@ try {
         throw Error("button in fanfare");
       featured.add(document.querySelector(".tourName").dataset.train);
     }
+    jump(10000);
+    if (!document.querySelector(".g1Title")?.getClientRects().length ||
+        document.querySelector(".g1Grade").textContent !== "G 1" ||
+        document.querySelector(".tourName").getClientRects().length)
+      throw Error("missing G1 title phase");
     jump(12400);
+    if (document.querySelector(".g1Title")) throw Error("title leaks into countdown");
     return [
       featured.size,
       document.querySelector(".sendoff strong").textContent,

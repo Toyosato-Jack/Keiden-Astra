@@ -1908,3 +1908,70 @@ dialog:has(.reversal.lastWarning) {
   color: #ffe2e5;
   font-size: 13px;
 }
+
+
+/* G1 race title: a layered, extruded 3D title over the final camera,
+   animated by the fanfare clock rather than a separate animation timer. */
+.g1Title[hidden] { display: none !important; }
+.parade .sendoff.g1-title-phase {
+  inset: 4vh 0;
+  min-width: 0;
+  max-width: none;
+  width: auto;
+  padding: 0 5vw;
+  border: 0;
+  background: radial-gradient(ellipse at 50% 49%, #17274755, #03070bba);
+  text-align: center;
+  display: grid;
+  place-items: center;
+}
+.parade .g1-title-phase > small,
+.parade .g1-title-phase .tourName,
+.parade .g1-title-phase .tourBar { display: none; }
+.g1Title {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 42% 58%;
+  align-items: center;
+  justify-items: center;
+  perspective: 800px;
+  overflow: hidden;
+  opacity: var(--entrance, 0);
+}
+.g1Race, .g1Grade {
+  display: block;
+  transform-style: preserve-3d;
+  font-weight: 1000;
+  line-height: 1.02;
+  -webkit-text-stroke: 1px #fff3c1;
+  color: #ffdd82;
+  text-shadow: 0 1px #ce8822, 0 2px #c27d1c, 0 3px #a65e10,
+    0 4px #94500a, 0 5px #7c4105, 0 6px #653602, 0 7px #582e03,
+    0 8px #452104, 1px 11px 4px #000, 0 0 25px #ffd36b55;
+}
+.g1Race {
+  font-family: system-ui, sans-serif;
+  font-size: clamp(25px, 6.4vw, 88px);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  align-self: end;
+  transform: translateY(var(--race-y, 0)) rotateY(var(--race-ry, 0));
+}
+.g1Grade {
+  font-family: race, system-ui, sans-serif;
+  font-size: min(41vw, 42vh, 330px);
+  letter-spacing: .08em;
+  align-self: start;
+  white-space: nowrap;
+  margin-top: 3vh;
+  -webkit-text-stroke: 2px #fff3c1;
+  text-shadow: 0 2px #e5aa38, 0 4px #c78b27, 0 6px #b37418,
+    0 8px #a05d0d, 0 10px #824609, 0 12px #6c3705, 0 14px #552904,
+    0 16px #3f1e03, 2px 22px 7px #000, 0 0 32px #ffcc6666;
+  transform: translateY(var(--grade-y, 0)) rotateY(var(--grade-ry, 0))
+    rotateZ(var(--grade-rz, 0));
+}
+@media (prefers-reduced-motion: reduce) {
+  .g1Race, .g1Grade { transform: none; }
+}

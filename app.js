@@ -1212,11 +1212,14 @@ function start(buffer, grand) {
     "<small>" +
     (grand ? "G1  /  GRAND PRIX" : "KEIDEN  /  RACE " + (job?.r || G.r)) +
     "</small><strong>ファンファーレ</strong><div><i></i><i></i><i></i></div>";
-  if (grand)
+  if (grand) {
     splash.insertAdjacentHTML(
       "beforeend",
-      '<span class="tourName"></span><i class="tourBar"></i>',
+      '<span class="tourName"></span><i class="tourBar"></i><section class="g1Title" hidden><span class="g1Race"></span><span class="g1Grade">G 1</span></section>',
     );
+    splash.querySelector(".g1Race").textContent =
+      "第 " + (job?.r ?? G.r) + " R　" + courses[P.c];
+  }
   app.firstChild.append(splash);
   let said = 0,
     startAt = null,
@@ -1276,14 +1279,39 @@ function start(buffer, grand) {
       centerView();
       splash.querySelector(".tourName").remove();
       splash.querySelector(".tourBar").remove();
+      splash.querySelector(".g1Title").remove();
+      splash.classList.remove("g1-title-phase");
     }
     let loc;
     if (onTour) {
-      const { x: train, index, phase } = tourShot(sceneState.cars, progress);
+      // Keep the music and countdown unchanged: ten shots in 70%, title in 30%.
+      const tourEnd = 0.7;
+      const titlePhase = progress >= tourEnd;
+      const { x: train, index, phase } = tourShot(
+        sceneState.cars,
+        Math.min(1, progress / tourEnd),
+      );
       const sign = splash.querySelector(".tourName");
+      const title = splash.querySelector(".g1Title");
       if (sign.dataset.train !== String(train.n)) {
         sign.dataset.train = train.n;
         sign.innerHTML = num(train.n) + " " + names[train.id];
+      }
+      if (titlePhase && title.hidden) {
+        title.hidden = false;
+        splash.classList.add("g1-title-phase");
+      }
+      if (titlePhase) {
+        const u = Math.max(0, Math.min(1, (progress - tourEnd) / (1 - tourEnd)));
+        const enter = smooth(Math.min(1, u * 4));
+        const dance = Math.sin(u * Math.PI * 4) * (1 - u);
+        const sway = Math.cos(u * Math.PI * 4) * (1 - u);
+        title.style.setProperty("--entrance", enter);
+        title.style.setProperty("--race-y", ((1 - enter) * -35 + dance * 3) + "vh");
+        title.style.setProperty("--grade-y", ((1 - enter) * 45 - dance * 4) + "vh");
+        title.style.setProperty("--race-ry", ((1 - enter) * -70 + sway * 15) + "deg");
+        title.style.setProperty("--grade-ry", ((1 - enter) * 75 - sway * 22) + "deg");
+        title.style.setProperty("--grade-rz", (dance * 8) + "deg");
       }
       splash.style.setProperty("--progress", Math.max(0, progress));
       loc = W.draw(train, 1, { parade: true, index, phase }, null);
