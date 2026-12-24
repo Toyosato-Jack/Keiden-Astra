@@ -1,5 +1,18 @@
 import { chaosLines, rageText, restartText } from "./chaos.js";
 
+// Begin with isolated, impactful words, then compress the gaps continuously
+// until the final barrage. Each stamp starts its own matching voice.
+export const stormTimes = Array.from({ length: 156 }, (_, i) => i).reduce(
+  (times, i) => {
+    times.push(
+      i === 0 ? 0 : times[i - 1] + 24 + 1876 * Math.exp(-(i - 1) / 5.8),
+    );
+    return times;
+  },
+  [],
+);
+export const stormDuration = stormTimes.at(-1) + 600;
+
 // Each scene has its own visible clock. Suspended tabs do not skip a stage.
 function visibleTimeline(duration, draw) {
   return new Promise((resolve) => {
@@ -34,7 +47,7 @@ export async function playCollapseMessages(host, audio) {
   const root = host.firstChild,
     storm = root.firstChild;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const total = 156,
+  const total = stormTimes.length,
     cols = 6,
     rows = 13;
   let count = 0;
@@ -44,13 +57,16 @@ export async function playCollapseMessages(host, audio) {
     .map((x) => x.i);
   // Buffers were decoded before the race; retry only if an earlier network load failed.
   await audio?.prepareChaos?.();
+  // Load the embedded Mincho subset before the first visible stamp.
+  try {
+    await document.fonts.load('700 28px "Keiden Storm Mincho"');
+  } catch {}
   const silenceStorm = () => {
     if (document.hidden) audio?.stopStorm?.();
   };
   document.addEventListener("visibilitychange", silenceStorm);
-  await visibleTimeline(8500, (ms) => {
-    const desired = Math.min(total, Math.ceil(total * (ms / 8500) ** 1.22));
-    while (count < desired) {
+  await visibleTimeline(stormDuration, (ms) => {
+    while (count < total && stormTimes[count] <= ms) {
       const cell = order[count % order.length],
         stamp = document.createElement("b");
       const index = Math.floor(Math.random() * chaosLines.length);
@@ -87,7 +103,10 @@ export async function playCollapseMessages(host, audio) {
         );
       count++;
     }
-    storm.style.setProperty("--fill", Math.max(0, (ms / 8500 - 0.78) / 0.22));
+    storm.style.setProperty(
+      "--fill",
+      Math.max(0, (count / total - 0.78) / 0.22),
+    );
   });
   document.removeEventListener("visibilitychange", silenceStorm);
   audio?.stopStorm?.();

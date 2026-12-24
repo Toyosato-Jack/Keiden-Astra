@@ -2033,6 +2033,13 @@ dialog:has(.reversal.lastWarning) {
   color: #ff252f;
   text-align: center;
 }
+@font-face {
+  font-family: "Keiden Storm Mincho";
+  src: url("storm-mincho.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
 .redStorm {
   position: absolute;
   inset: 0;
@@ -2053,8 +2060,11 @@ dialog:has(.reversal.lastWarning) {
   top: var(--y);
   transform: translate(-50%, -50%) rotate(var(--r));
   white-space: nowrap;
+  font-family:
+    "Keiden Storm Mincho", "Hiragino Mincho ProN", "Yu Mincho",
+    "Noto Serif CJK JP", serif;
   font-size: var(--size);
-  font-weight: 1000;
+  font-weight: 700;
   line-height: 1;
   color: #ff182e;
   text-shadow: 0 0 0.14em #e70013;

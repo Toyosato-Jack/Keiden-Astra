@@ -431,6 +431,7 @@ export function cosmos3D(host, reduced) {
   let lastW = 0,
     lastH = 0;
   return {
+    canvas,
     paint(t, w, h) {
       if (w !== lastW || h !== lastH) {
         lastW = w;

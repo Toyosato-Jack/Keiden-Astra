@@ -773,7 +773,18 @@ function darkShare() {
   dlg.dataset.s = text;
   modal(
     (collapseShare
-      ? '<section class="collapseShare"><p class="restartGlitch" aria-label="最初からやり直しです。"></p></section>'
+      ? '<section class="collapseShare"><p class="restartGlitch" aria-label="最初からやり直しです。"></p></section>' +
+        (lossImage
+          ? '<div class="actions collapseShareActions">' +
+            (lossImage.file
+              ? btn("画像付きで共有", "sendImage", "primary")
+              : "") +
+            '<a download="' +
+            lossImage.name +
+            '" href="' +
+            lossImage.src +
+            '">地球破壊画像を保存</a></div><small id="shareTip">投稿に地球破壊画像を添付できます。下のX・LINEボタンはテキスト共有です。</small>'
+          : "")
       : lossImage
         ? '<section class="shareCard"><h2>' +
           (terminus ? "終点を共有" : "ゲームオーバーを共有") +
@@ -1061,9 +1072,15 @@ function collapse(cut, sceneState, acc) {
   return true;
 }
 async function endWorld() {
+  const race = job.r;
   release();
   S = job = P = M = null;
-  await spectacle(app, audio, { collapse: true });
+  const poster = await spectacle(app, audio, { collapse: true });
+  try {
+    lossImage = makeShareImage(poster, "collapse", race);
+  } catch {
+    lossImage = null;
+  }
   await playCollapseMessages(app, audio);
   await playEndCard(app, audio, audio?.prepareEnding(null).score, {
     grade: "滅",

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { buildSync } from "esbuild";
 import { assign } from "./last.js";
 import { chaosVoiceAssets, chaosVoiceCues } from "./chaos-voices.js";
+import { stormTimes, stormDuration } from "./collapse.js";
 import {
   chaosLines,
   nextChaos,
@@ -15,6 +16,12 @@ import {
   riotStarted,
 } from "./chaos.js";
 assert.equal(chaosLines.length, 26);
+assert.equal(stormTimes.length, 156);
+assert.equal(stormTimes[0], 0);
+const gaps = stormTimes.slice(1).map((t, i) => t - stormTimes[i]);
+assert.equal(gaps[0], 1900);
+assert.ok(gaps.every((v, i) => i === 0 || v <= gaps[i - 1] + 1e-9));
+assert.ok(gaps.at(-1) < 25 && stormDuration > 16000);
 for (let i = 0; i < 26; i++)
   for (let j = 0; j < 25; j++) {
     const next = nextChaos(i, () => j / 25);
@@ -95,6 +102,15 @@ try {
       window.ms = n;
       window.frame(n);
     };
+    Object.defineProperty(navigator, "canShare", {
+      value: ({ files }) => files.length === 1,
+    });
+    Object.defineProperty(navigator, "share", {
+      value: async ({ files, text }) => {
+        window.sharedImage = files[0];
+        window.sharedText = text;
+      },
+    });
     window.boomAudio = [];
     window.stormAudio = [];
     window.commentAudio = [];
@@ -209,10 +225,36 @@ try {
     await p.screenshot({ path: process.env.COSMOS_PREVIEW + "-galaxy.png" });
   await jump(ms + 20200);
   await p.waitForSelector(".redStorm");
-  await jump(ms + 20300);
-  await jump(ms + 24500);
+  // Font decoding is awaited before the first stamp is scheduled.
+  await p.evaluate(() => document.fonts.ready);
+  await p.waitForTimeout(150);
+  const stormStart = ms + 20300;
+  await jump(stormStart);
+  assert.equal(await p.locator(".redStorm b").count(), 1);
+  assert.ok(
+    await p
+      .locator(".redStorm b")
+      .first()
+      .evaluate((e) =>
+        getComputedStyle(e).fontFamily.includes("Keiden Storm Mincho"),
+      ),
+  );
+  assert.ok(
+    await p.evaluate(() =>
+      document.fonts.check('700 28px "Keiden Storm Mincho"'),
+    ),
+  );
+  await jump(stormStart + 1200);
+  assert.equal(await p.locator(".redStorm b").count(), 1);
+  await jump(stormStart + 1900);
+  assert.equal(await p.locator(".redStorm b").count(), 2);
+  await jump(stormStart + 3504);
+  assert.equal(await p.locator(".redStorm b").count(), 3);
+  if (process.env.COSMOS_PREVIEW)
+    await p.screenshot({ path: process.env.COSMOS_PREVIEW + "-early.png" });
+  await jump(stormStart + 13100);
   const stampCount = await p.locator(".redStorm b").count();
-  assert.ok(stampCount > 30);
+  assert.ok(stampCount > 50);
   const stampAudio = await p.evaluate(() => window.stormAudio);
   assert.equal(
     stampAudio.length,
@@ -223,30 +265,77 @@ try {
     assert.equal(call.offset, chaosVoiceCues[call.bank][call.index][0]);
   if (process.env.COSMOS_PREVIEW)
     await p.screenshot({ path: process.env.COSMOS_PREVIEW + "-words.png" });
-  await jump(ms + 29500);
+  await jump(stormStart + Math.ceil(stormTimes.at(-1)));
+  assert.equal(await p.locator(".redStorm b").count(), 156);
+  const ending = stormStart + Math.ceil(stormDuration);
+  await jump(ending);
   await p.waitForTimeout(100);
-  await jump(ms + 29600);
-  await jump(ms + 30600);
+  await jump(ending + 100);
+  await jump(ending + 1000);
   await p.waitForSelector(".collapseRage");
   assert.match(
     await p.locator(".collapseRage").textContent(),
     /ぬくもりを\n無断学習するな！/,
   );
-  await jump(ms + 30700);
-  await jump(ms + 35000);
+  await jump(ending + 1100);
+  await jump(ending + 5400);
   await p.waitForSelector(".collapseReflection");
   assert.deepEqual(await p.locator(".collapseReflection p").allTextContents(), [
     "嫌な言葉だったでしょ。",
     "製作者の自分も嫌だよ。",
   ]);
-  await jump(ms + 35100);
-  await jump(ms + 42000);
-  // Wait for asynchronous audio decoding rather than relying on the virtual clock.
+  await jump(ending + 5500);
+  await jump(ending + 12400);
   await p.waitForSelector(".collapseResult", { timeout: 30000 });
   assert.ok(await p.locator(".restartGlitch").count());
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.keiden3).r), 1);
   await click("darkshare");
   assert.equal(await p.locator("dialog img").count(), 0);
+  assert.equal(
+    await p
+      .locator(".collapseShare")
+      .evaluate((e) => getComputedStyle(e).backgroundImage),
+    "none",
+  );
+  assert.equal(await p.locator('[data-act="sendImage"]').count(), 1);
+  const png = await p.locator("dialog a[download]").getAttribute("href");
+  assert.ok(png.startsWith("data:image/png;base64,"));
+  if (process.env.COSMOS_PREVIEW)
+    fs.writeFileSync(
+      process.env.COSMOS_PREVIEW + "-share.png",
+      Buffer.from(png.split(",")[1], "base64"),
+    );
+  const coverage = await p.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = 40;
+    c.height = 80;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, 40, 80);
+    const pixels = ctx.getImageData(0, 0, 40, 80).data;
+    let colored = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if (
+        Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) -
+          Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) >
+        25
+      )
+        colored++;
+    return colored;
+  }, png);
+  assert.ok(coverage > 100, "earth destruction share image must not be black");
+  await click("sendImage");
+  assert.match(
+    await p.evaluate(() => window.sharedImage.name),
+    /KEIDEN-collapse-.*\.png/,
+  );
+  assert.match(
+    await p.evaluate(() => window.sharedText),
+    /最初からやり直しです。/,
+  );
+
   assert.equal(
     await p.locator("dialog .restartGlitch").getAttribute("aria-label"),
     restartText,
@@ -257,7 +346,7 @@ try {
   assert.ok(await p.locator(".home").count());
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: 26 captions, 3-lap riot, 2-second cooldown, crowd hit, record scope, actual WebGL cosmos, red storm, rage, reflection, restart share",
+    "PASS: 26 captions, 3-lap riot, 2-second cooldown, crowd hit, record scope, actual WebGL cosmos, accelerating Mincho storm, rage, reflection, Earth image attachment without background",
   );
 } finally {
   await browser.close();

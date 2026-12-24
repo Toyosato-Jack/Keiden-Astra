@@ -20,6 +20,11 @@ let html = read("index.template")
       read(f).toString("base64"),
   )
   .replace("</style>", () => read("modes.css").toString() + "</style>")
+  .replace(
+    /storm-mincho\.woff2/g,
+    () =>
+      "data:font/woff2;base64," + read("storm-mincho.woff2").toString("base64"),
+  )
   .replace("/*APP*/", () => js.replace(/<\/script/gi, "<\\/script"));
 html = html.replace(
   "</body>",

@@ -575,12 +575,12 @@ export function spectacle(
   function takePoster() {
     // Re-render at the same instant for a consistent share, even after a dropped
     // frame. Read the WebGL layer in this task, before its buffer is discarded.
-    paint(34);
+    paint(collapse ? 2.23 : 34);
     const poster = document.createElement("canvas");
     poster.width = canvas.width;
     poster.height = canvas.height;
     const ctx = poster.getContext("2d", { alpha: false });
-    ctx.drawImage(canvas, 0, 0);
+    ctx.drawImage(collapse && cosmos ? cosmos.canvas : canvas, 0, 0);
     if (title) {
       const px = Math.min(canvas.width, canvas.height) / 540;
       ctx.shadowColor = "#1e0428d9";
@@ -606,7 +606,7 @@ export function spectacle(
       if (stillOnly || t >= seconds) {
         document.removeEventListener("visibilitychange", sync);
         stop?.();
-        const poster = collapse ? null : takePoster();
+        const poster = takePoster();
         title?.dispose();
         cosmos?.dispose();
         root.remove();
