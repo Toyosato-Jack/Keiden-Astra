@@ -1,4 +1,9 @@
 import { createBroadcast } from "./broadcast.js";
+import {
+  chaosVoiceAssets,
+  chaosVoiceCues,
+  collapseShoutAsset,
+} from "./chaos-voices.js";
 import g1Music from "./g1.mp3";
 import regularMusic from "./race.mp3";
 import requiemMusic from "./requiem.mp3";
@@ -151,7 +156,70 @@ export function sound() {
     }
     return music.get(url);
   }
-  let current = null;
+  let current = null,
+    chaosSource = null;
+  let chaosBuffers = [],
+    shoutBuffer = null;
+  const stormVoices = [];
+  function stopChaos() {
+    if (chaosSource) {
+      chaosSource.stop();
+      chaosSource = null;
+    }
+  }
+  function stopStorm() {
+    for (const voice of stormVoices.splice(0)) voice.stop();
+  }
+  // Decode the two whole recordings once and use verified line boundaries.
+  // BufferSource offset/duration plays just one sentence without new synthesis.
+  function sliceVoice(index, variant, rate, crowd = false, pan = 0) {
+    const bank = variant % chaosBuffers.length;
+    const buffer = chaosBuffers[bank],
+      cue = chaosVoiceCues[bank]?.[index];
+    if (!buffer || !cue) return null;
+    const [offset, end] = cue,
+      duration = Math.min(buffer.duration, end) - offset;
+    if (duration <= 0) return null;
+    rate = Math.max(0.35, Math.min(2.3, rate));
+    if (silent) return { duration: duration / rate, stop() {} };
+    const voice = c.createBufferSource(),
+      gain = c.createGain(),
+      filter = c.createBiquadFilter(),
+      stereo = c.createStereoPanner();
+    voice.buffer = buffer;
+    voice.playbackRate.value = rate;
+    filter.type = "bandpass";
+    filter.frequency.value = rate < 0.8 ? 600 : rate > 1.5 ? 2500 : 1450;
+    filter.Q.value = 0.65;
+    gain.gain.value = crowd ? 0.12 : 0.85;
+    stereo.pan.value = Math.max(-0.9, Math.min(0.9, pan));
+    voice.connect(filter).connect(gain).connect(stereo).connect(master);
+    let stopped = false;
+    const playback = {
+      duration: duration / rate,
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        try {
+          gain.gain.cancelScheduledValues(c.currentTime);
+          gain.gain.setTargetAtTime(0, c.currentTime, 0.012);
+          voice.stop(c.currentTime + 0.045);
+        } catch {}
+      },
+    };
+    voice.onended = () => {
+      stopped = true;
+      voice.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+      stereo.disconnect();
+      const i = stormVoices.indexOf(playback);
+      if (i >= 0) stormVoices.splice(i, 1);
+      if (chaosSource === playback) chaosSource = null;
+    };
+    voice.start(c.currentTime, offset, duration);
+    return playback;
+  }
   function stopMusic() {
     current?.stop();
     current = null;
@@ -160,13 +228,37 @@ export function sound() {
     resume() {
       c.resume();
     },
-    async prepare(g1, trains) {
+    async prepare(g1, trains, special = false) {
       c.resume();
       const [track] = await Promise.all([
         loadTrack(g1 ? g1Music : regularMusic),
-        broadcast.prepare(trains),
+        // Ordinary races are unchanged; last chance requires only its own clips.
+        special ? this.prepareChaos() : broadcast.prepare(trains),
       ]);
       return track;
+    },
+    async prepareChaos() {
+      chaosBuffers = await Promise.all(chaosVoiceAssets.map(loadTrack));
+      if (collapseShoutAsset) shoutBuffer = await loadTrack(collapseShoutAsset);
+    },
+    chaosLine(index, rate, variant = 0) {
+      stopChaos();
+      chaosSource = sliceVoice(index, variant, rate);
+      return chaosSource?.duration;
+    },
+    // Start the same indexed line on the exact animation frame as its red stamp.
+    // Bound polyphony to keep the increasingly chaotic wall of voices listenable.
+    stormLine(index, variant, rate, pan) {
+      if (silent) return;
+      while (stormVoices.length >= 14) stormVoices.shift().stop();
+      const voice = sliceVoice(index, variant, rate, true, pan);
+      if (voice) stormVoices.push(voice);
+    },
+    stopStorm,
+    async collapseShout() {
+      if (!collapseShoutAsset || silent) return;
+      const buffer = shoutBuffer ?? (await loadTrack(collapseShoutAsset));
+      if (buffer) return this.playClip(buffer, 0, buffer.duration);
     },
     prepareSong() {
       // A long stereo recording is only requested on the completion route.
@@ -316,6 +408,8 @@ export function sound() {
     },
     stop() {
       stopMusic();
+      stopChaos();
+      stopStorm();
       broadcast.stop();
       for (const v of voices) {
         v.o.stop();
@@ -327,8 +421,11 @@ export function sound() {
     mute(v) {
       silent = v;
       master.gain.value = v ? 0 : 0.49;
-      if (v) broadcast.stop();
-      else c.resume();
+      if (v) {
+        broadcast.stop();
+        stopChaos();
+        stopStorm();
+      } else c.resume();
     },
     race() {
       c.resume();

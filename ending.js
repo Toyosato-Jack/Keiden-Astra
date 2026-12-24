@@ -290,12 +290,18 @@ export async function playEpilogue(host, audio, cut) {
   if (cut.remaining === 0) return;
   return playEndCard(host, audio, cut.tracks?.score);
 }
-export async function playEndCard(host, audio, score) {
-  const lastLine = "全データを消しました・・・";
+export async function playEndCard(
+  host,
+  audio,
+  score,
+  { grade = "完", lastLine = "全データを消しました・・・", scream = null } = {},
+) {
   const duration = 10_000;
   const buffer = await score;
   host.innerHTML =
-    '<section class="epilogue"><div><b>完</b><p></p></div></section>';
+    '<section class="epilogue"><div><b>' +
+    grade +
+    "</b><p></p></div></section>";
   const ink = host.querySelector(".epilogue > div");
   const line = ink.querySelector("p");
   line.setAttribute("aria-label", lastLine);
@@ -325,7 +331,11 @@ export async function playEndCard(host, audio, score) {
       }),
     );
   });
+  const cry = await scream;
+  // The already bundled male scream is reused only on the collapse route.
+  const stopCry = cry ? audio?.playClip(cry, 0, cry.duration, 0.55) : null;
   await playCard(animations, audio, buffer, duration);
+  stopCry?.();
 }
 
 export const verdict = "お前は人の心がないゴミ";

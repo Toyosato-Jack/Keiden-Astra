@@ -10,6 +10,16 @@ import {
   interference,
 } from "./last.js";
 import { spectacle } from "./spectacle.js";
+import {
+  chaosLines,
+  nextChaos,
+  riotStarted,
+  disabledUntil,
+  hitPlayer,
+  restartText,
+  chaosVoiceRate,
+} from "./chaos.js";
+import { playCollapseMessages, scrambleRestart } from "./collapse.js";
 import { collectionKey, readCollection, playEndCard } from "./ending.js";
 import { playCredits } from "./credits.js";
 import {
@@ -202,6 +212,7 @@ function home() {
     return;
   }
   distort(false);
+  collapseShare = false;
   lossImage = null;
   lossText = "";
   job = null;
@@ -623,6 +634,7 @@ let job = null,
   secretStep = -1,
   initializing = false,
   epoch = 0;
+let collapseShare = false;
 let lossText = "",
   lossImage = null;
 const grade = (r) => r % 5 === 0;
@@ -754,34 +766,37 @@ function missionResults(order, natural) {
 }
 function darkShare() {
   const terminus = lossImage?.name.startsWith("KEIDEN-terminus-");
-  const text = lossText + " #競電",
+  const text = collapseShare ? restartText : lossText + " #競電",
     url = encodeURIComponent(
       text + " https://toyosato-jack.github.io/Keiden-Astra/",
     );
   dlg.dataset.s = text;
   modal(
-    (lossImage
-      ? '<section class="shareCard"><h2>' +
-        (terminus ? "終点を共有" : "ゲームオーバーを共有") +
-        '</h2><img class="preview" alt="' +
-        (terminus
-          ? "終点　六翼の運転士と虹色の立体文字"
-          : lossImage.name.includes("idol")
-            ? "ポーズ2　" + verdict
-            : "GAME OVER") +
-        '" src="' +
-        lossImage.src +
-        '"><div class="actions">' +
-        (lossImage.file ? btn("画像付きで共有", "sendImage", "primary") : "") +
-        '<a download="' +
-        lossImage.name +
-        '" href="' +
-        lossImage.src +
-        '">画像保存</a></div><small id="shareTip">下のX・LINEボタンはテキスト用です。画像は保存して投稿時に添付できます。</small></section>'
-      : "<h2>共有</h2>") +
-      "<p>" +
-      text +
-      '</p><div class="actions"><a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=' +
+    (collapseShare
+      ? '<section class="collapseShare"><p class="restartGlitch" aria-label="最初からやり直しです。"></p></section>'
+      : lossImage
+        ? '<section class="shareCard"><h2>' +
+          (terminus ? "終点を共有" : "ゲームオーバーを共有") +
+          '</h2><img class="preview" alt="' +
+          (terminus
+            ? "終点　六翼の運転士と虹色の立体文字"
+            : lossImage.name.includes("idol")
+              ? "ポーズ2　" + verdict
+              : "GAME OVER") +
+          '" src="' +
+          lossImage.src +
+          '"><div class="actions">' +
+          (lossImage.file
+            ? btn("画像付きで共有", "sendImage", "primary")
+            : "") +
+          '<a download="' +
+          lossImage.name +
+          '" href="' +
+          lossImage.src +
+          '">画像保存</a></div><small id="shareTip">下のX・LINEボタンはテキスト用です。画像は保存して投稿時に添付できます。</small></section>'
+        : "<h2>共有</h2>") +
+      (collapseShare ? "" : "<p>" + text + "</p>") +
+      '<div class="actions"><a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=' +
       url +
       '">X</a><a target="_blank" rel="noopener" href="https://social-plugins.line.me/lineit/share?url=https%3A%2F%2Ftoyosato-jack.github.io%2FKeiden-Astra%2F&text=' +
       encodeURIComponent(text) +
@@ -789,6 +804,7 @@ function darkShare() {
       btn("コピー", "copy") +
       "</div>",
   );
+  if (collapseShare) scrambleRestart(dlg.querySelector(".restartGlitch"));
 }
 function missionHud() {
   const hud = app.firstChild;
@@ -803,7 +819,10 @@ function controls() {
   act("aim").disabled = m.hidden;
   act("aim").textContent = m.aim ? "下ろす" : "構える";
   act("cover").textContent = m.hidden ? "出る" : "隠れる";
-  act("fire").disabled = !m.aim || m.hidden || !m.started;
+  const wait = disabledUntil(m, performance.now());
+  act("fire").disabled = !m.aim || m.hidden || !m.started || wait > 0;
+  act("fire").textContent =
+    wait > 0 ? "発射不能 " + (wait / 1000).toFixed(1) + "秒" : "発射 ∞";
   $("sight").className = m.hidden ? "covered" : m.aim ? "armed" : "";
   $("range").textContent = "×" + m.zoom + "　∞";
   act("aim").classList.toggle("on", m.aim);
@@ -813,15 +832,22 @@ function updateRisk(dt) {
   const m = mission;
   if (!m || m.cut) return;
   const sight = W.stage.pick();
-  const readout = sight
-    ? sight.n +
-      "番　" +
-      names[S.cars[sight.n - 1].id] +
-      (sight.n === job.idol ? " ♥" : sight.n === job.client ? " 依頼" : "")
-    : "照準内に車両なし";
+  const readout = sight?.person
+    ? "暴走観客　照準内"
+    : sight
+      ? sight.n +
+        "番　" +
+        names[S.cars[sight.n - 1].id] +
+        (sight.n === job.idol ? " ♥" : sight.n === job.client ? " 依頼" : "")
+      : "照準内に車両なし";
   if ($("readout").textContent !== readout) $("readout").textContent = readout;
   $("readout").className = sight ? "locked" : "";
   if (!m.started) return;
+  if (m.last && (m.stunnedUntil || m.wasStunned)) {
+    const wait = disabledUntil(m, performance.now());
+    if (wait || m.wasStunned) controls();
+    m.wasStunned = wait > 0;
+  }
   m.level = job.last ? 0 : attention(m.level, m.aim, m.hidden, dt);
   $("risk").textContent = Math.floor(m.level) + "%";
   $("riskfill").style.width = m.level + "%";
@@ -830,7 +856,15 @@ function updateRisk(dt) {
 function shoot() {
   const m = mission,
     now = performance.now();
-  if (!live || !m?.started || m.hidden || !m.aim || m.cut || now < m.next)
+  if (
+    !live ||
+    !m?.started ||
+    m.hidden ||
+    !m.aim ||
+    m.cut ||
+    now < m.next ||
+    disabledUntil(m, now)
+  )
     return;
   m.next = now + 325;
   const hit = W.stage.pick();
@@ -843,11 +877,18 @@ function shoot() {
     { duration: 240 },
   );
   if (!hit) return;
+  if (hit.person) {
+    W.stage.fling(hit.person, now);
+    toast("暴走観客を吹き飛ばした");
+    return;
+  }
   const x = S.cars[hit.n - 1];
   if (x.end || x.out) return;
   W.stage.explode(hit.point);
   if (job.last && hit.n === job.client) {
     mission.cut = newCut("collapse", now);
+    lossImage = null;
+    collapseShare = true;
     audio?.stop();
     distort(false);
     app.innerHTML = "";
@@ -1023,11 +1064,22 @@ async function endWorld() {
   release();
   S = job = P = M = null;
   await spectacle(app, audio, { collapse: true });
-  await playEndCard(app, audio, audio?.prepareEnding(null).score);
+  await playCollapseMessages(app, audio);
+  await playEndCard(app, audio, audio?.prepareEnding(null).score, {
+    grade: "滅",
+    lastLine: "さようなら・・・",
+    scream: audio?.prepareEnding(0).scream,
+  });
   fresh();
   t = mode = 0;
   reset();
-  home();
+  lossText = restartText;
+  app.innerHTML =
+    '<section class="collapseResult"><p class="restartGlitch" aria-label="最初からやり直しです。"></p><div class="actions">' +
+    btn("共有", "darkshare") +
+    btn("タイトル", "home", "primary") +
+    "</div></section>";
+  scrambleRestart(app.querySelector(".restartGlitch"));
 }
 async function finishIdol(cut) {
   const race = job.r;
@@ -1142,7 +1194,7 @@ async function prepareStart() {
     grand = !!job?.last || grade(job?.r ?? G.r);
   try {
     const [buffer, models] = await Promise.all([
-      audio?.prepare(grand, P.trains),
+      audio?.prepare(grand, P.trains, !!job?.last),
       job ? loadDrivers() : null,
     ]);
     if (!button.isConnected || source !== job) return;
@@ -1159,6 +1211,15 @@ async function prepareStart() {
         level: 0,
         cut: null,
         started: false,
+        onCrowdHit(now) {
+          if (!hitPlayer(this, now)) return;
+          this.wasStunned = true;
+          controls();
+          const hud = app.querySelector(".hud");
+          hud?.classList.add("crowdHit");
+          setTimeout(() => hud?.classList.remove("crowdHit"), 450);
+          toast("観客の攻撃！ 2秒間発射不能");
+        },
       };
       try {
         depart(job, storage());
@@ -1236,7 +1297,10 @@ function start(buffer, grand) {
   let before = performance.now(),
     acc = 0,
     alarm = false,
-    update = -1;
+    update = -1,
+    chaosIndex = -1,
+    chaosAt = -Infinity,
+    chaosCycle = 0;
   function loop(now) {
     if (!live || generation !== epoch) return;
     if (mission?.cut) {
@@ -1268,6 +1332,16 @@ function start(buffer, grand) {
       rem = D - a.d,
       tm = S.time;
     if (job?.last && S.cars[job.idol - 1].end) return escaped();
+    if (
+      running &&
+      job?.last &&
+      !mission.riot &&
+      riotStarted(S.cars[job.idol - 1], length(P.c))
+    ) {
+      mission.riot = true;
+      app.firstChild.classList.add("riot");
+      toast("観客が暴走し始めた！");
+    }
     // Menu values and the renderer share a zero-based camera index.
     sceneState.sample(acc / 0.05);
     const seconds = prepared?.duration ?? (grand ? 12 : 3.4);
@@ -1287,10 +1361,11 @@ function start(buffer, grand) {
       // Keep the music and countdown unchanged: ten shots in 70%, title in 30%.
       const tourEnd = 0.7;
       const titlePhase = progress >= tourEnd;
-      const { x: train, index, phase } = tourShot(
-        sceneState.cars,
-        Math.min(1, progress / tourEnd),
-      );
+      const {
+        x: train,
+        index,
+        phase,
+      } = tourShot(sceneState.cars, Math.min(1, progress / tourEnd));
       const sign = splash.querySelector(".tourName");
       const title = splash.querySelector(".g1Title");
       if (sign.dataset.train !== String(train.n)) {
@@ -1302,16 +1377,31 @@ function start(buffer, grand) {
         splash.classList.add("g1-title-phase");
       }
       if (titlePhase) {
-        const u = Math.max(0, Math.min(1, (progress - tourEnd) / (1 - tourEnd)));
+        const u = Math.max(
+          0,
+          Math.min(1, (progress - tourEnd) / (1 - tourEnd)),
+        );
         const enter = smooth(Math.min(1, u * 4));
         const dance = Math.sin(u * Math.PI * 4) * (1 - u);
         const sway = Math.cos(u * Math.PI * 4) * (1 - u);
         title.style.setProperty("--entrance", enter);
-        title.style.setProperty("--race-y", ((1 - enter) * -35 + dance * 3) + "vh");
-        title.style.setProperty("--grade-y", ((1 - enter) * 45 - dance * 4) + "vh");
-        title.style.setProperty("--race-ry", ((1 - enter) * -70 + sway * 15) + "deg");
-        title.style.setProperty("--grade-ry", ((1 - enter) * 75 - sway * 22) + "deg");
-        title.style.setProperty("--grade-rz", (dance * 8) + "deg");
+        title.style.setProperty(
+          "--race-y",
+          (1 - enter) * -35 + dance * 3 + "vh",
+        );
+        title.style.setProperty(
+          "--grade-y",
+          (1 - enter) * 45 - dance * 4 + "vh",
+        );
+        title.style.setProperty(
+          "--race-ry",
+          (1 - enter) * -70 + sway * 15 + "deg",
+        );
+        title.style.setProperty(
+          "--grade-ry",
+          (1 - enter) * 75 - sway * 22 + "deg",
+        );
+        title.style.setProperty("--grade-rz", dance * 8 + "deg");
       }
       splash.style.setProperty("--progress", Math.max(0, progress));
       loc = W.draw(train, 1, { parade: true, index, phase }, null);
@@ -1399,6 +1489,32 @@ function start(buffer, grand) {
         "</small>";
     }
     if (!running) {
+      requestAnimationFrame(loop);
+      return;
+    }
+    // Special commentary never falls through to the ordinary arrival/race dispatcher.
+    if (job?.last) {
+      if (now >= chaosAt) {
+        chaosIndex = nextChaos(chaosIndex);
+        const caption = $("caption");
+        caption.textContent = chaosLines[chaosIndex];
+        caption.classList.add("chaosCaption");
+        const variant = chaosCycle++ % 2;
+        caption.dataset.voiceRate = chaosVoiceRate(chaosIndex, chaosCycle);
+        const duration = audio?.chaosLine?.(
+          chaosIndex,
+          Number(caption.dataset.voiceRate),
+          variant,
+        );
+        chaosAt =
+          now +
+          Math.max(
+            2400,
+            duration
+              ? (duration + 0.22) * 1000
+              : chaosLines[chaosIndex].length * 150,
+          );
+      }
       requestAnimationFrame(loop);
       return;
     }
@@ -1594,7 +1710,7 @@ document.addEventListener("click", async (e) => {
       if (job) {
         modal(
           (job.last
-            ? `<h2>LAST CHANS( ◠‿◠ )</h2><p>20周制。♥ は時速${lastSpeedKmh}kmで走り続け、入線すると次の依頼に移ります。バレバレメーターは0固定。依頼車に命中すると、収集したメッセージを含む競電の全記録が消えます。</p>`
+            ? `<h2>LAST CHANS( ◠‿◠ )</h2><p>20周制。♥ は時速${lastSpeedKmh}kmで走り続け、入線すると次の依頼に移ります。約3周後から観客が暴走します。観客の攻撃を受けると2秒間発射不能、暴走観客は照準で選んで吹き飛ばせます。バレバレメーターは0固定。依頼車に命中すると、収集したメッセージを含む競電の全記録が消えます。</p>`
             : "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。襲撃回数と見たメッセージの番号だけが残る。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>") +
             "<small>実況・終幕の音声　VOICEVOX Nemo（男声1・2・3、女声1・2）</small>" +
             archive(readCollection(storage())),

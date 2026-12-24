@@ -353,6 +353,120 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     p.near = row >= 6 && row <= 10 && Math.abs(col) < 8;
     p.front = row === 6 && col === 0;
   }
+  // Use the existing instanced crowd; the riot allocates no new people meshes.
+  const rioters = mission.last ? [...people].filter((p) => p.id % 3 !== 0) : [];
+  const attackers = rioters
+    .filter((p) => p.near && Math.abs((p.id % 170) - 132) <= 4)
+    .filter((_, i) => i % 4 === 0)
+    .slice(0, 8);
+  const attackerSet = new Set(attackers);
+  const riotSet = new Set(rioters);
+  const movingParts = crowd.map((b) => [
+    b,
+    b.items.filter((it) => riotSet.has(it.person)),
+  ]);
+  const pivotMatrix = new T.Matrix4(),
+    riotMatrix = new T.Matrix4();
+  const tumble = new T.Object3D(),
+    hitRay = new T.Ray(),
+    targetPoint = V();
+  let riotStart = null,
+    previousRiot = -Infinity;
+  for (const [i, p] of attackers.entries()) p.attackDelay = i * 1.1 + 1.35;
+  function riot(now) {
+    if (!mission.riot || mission.cut) return;
+    if (riotStart === null) riotStart = now;
+    if (now - previousRiot < 50) return;
+    previousRiot = now;
+    const t = (now - riotStart) / 1000;
+    for (const p of rioters) {
+      const phase = p.phase + t * (5 + (p.id % 7));
+      const attack = attackerSet.has(p);
+      p.offset.set(
+        Math.sin(phase) * 0.38,
+        Math.abs(Math.sin(phase * 1.7)) * 0.68,
+        Math.cos(phase * 0.83) * 0.39,
+      );
+      p.angle = 0.36 * Math.sin(phase);
+      if (p.flungAt !== undefined) {
+        const u = (now - p.flungAt) / 1000;
+        p.offset.copy(p.flingOrigin).addScaledVector(p.flingDir, u * 16);
+        p.offset.y += 9 * u - 5 * u * u;
+        p.angle = u * 7;
+        p.gone = u > 2.8;
+      } else if (attack) {
+        const u = t - p.attackDelay;
+        const cycle = u >= 0 ? u % 7.6 : -1;
+        // Telegraph the charge, then withdraw; disabling the weapon is
+        // enforced by the HUD and the actual click handler.
+        const approach =
+          cycle < 0
+            ? 0
+            : cycle < 3
+              ? smooth(cycle / 3)
+              : cycle < 3.8
+                ? 1
+                : 1 - smooth((cycle - 3.8) / 2.5);
+        const lane = ((p.id % 5) - 2) * 0.35;
+        targetPoint.copy(eye).add(V(lane, -1.45, -0.77));
+        p.offset.add(targetPoint.sub(p.foot).multiplyScalar(approach));
+        p.angle *= 0.55;
+        if (cycle >= 3 && cycle < 3.8 && p.lastStrike !== Math.floor(u / 7.6)) {
+          p.lastStrike = Math.floor(u / 7.6);
+          mission.onCrowdHit?.(now);
+        }
+      }
+    }
+    for (const [b, items] of movingParts) {
+      if (!items.length) continue;
+      for (const it of items) {
+        const p = it.person;
+        // Rotate each complete person about their feet, not individual facial parts.
+        tumble.position.copy(p.foot).add(p.offset);
+        tumble.rotation.set(p.angle * 0.53, p.angle * 0.3, p.angle);
+        tumble.scale.setScalar(p.gone ? 0 : 1);
+        tumble.updateMatrix();
+        pivotMatrix.makeTranslation(-p.foot.x, -p.foot.y, -p.foot.z);
+        riotMatrix.multiplyMatrices(tumble.matrix, pivotMatrix).multiply(it.m);
+        b.mesh.setMatrixAt(it.i, riotMatrix);
+      }
+      b.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  function pickRiot() {
+    const train = pickTrain(cam, dyn);
+    if (!mission.riot || mission.cut) return train;
+    hitRay.set(cam.position, cam.getWorldDirection(direction));
+    let nearest = train ? cam.position.distanceTo(train.point) : 225,
+      hit = train;
+    for (const p of rioters) {
+      if (p.flungAt !== undefined) continue;
+      targetPoint
+        .copy(p.foot)
+        .add(p.offset)
+        .add(V(0, 0.95, 0));
+      const distance = hitRay
+        .closestPointToPoint(targetPoint, hand)
+        .distanceTo(targetPoint);
+      const along = cam.position.distanceTo(hand);
+      if (distance < 0.56 && along < nearest && along > 0.15) {
+        nearest = along;
+        hit = { person: p, point: hand.clone() };
+      }
+    }
+    return hit;
+  }
+  function fling(p, now) {
+    if (p.flungAt !== undefined) return;
+    p.flungAt = now;
+    p.flingOrigin = p.offset.clone();
+    p.flingDir = p.foot
+      .clone()
+      .add(p.offset)
+      .sub(cam.position)
+      .setY(0)
+      .normalize();
+  }
   const bone = new T.Object3D(),
     vertical = V(0, 1, 0),
     direction = V(),
@@ -441,6 +555,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     rig.quaternion.copy(actor.car.quaternion);
     rig.visible = !actor.car.hide && actor.car.dist < 75;
     cabin.visible = false;
+    riot(now);
     if (cut?.type !== "idol" || t < 0.25) return;
     cut.directing = true;
     const local = (x, y, z) => V(x, y, z).applyMatrix4(actor.car.matrix);
@@ -457,6 +572,11 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     }
     for (const o of dyn) if (o.x.n === mission.idol) o.car.hide = true;
     if (!thrown) {
+      if (riotStart !== null)
+        for (const [b, items] of movingParts) {
+          for (const it of items) b.mesh.setMatrixAt(it.i, it.m);
+          b.mesh.instanceMatrix.needsUpdate = true;
+        }
       blasts.push(burst(scene, cam, texture, origin));
       thrown = true;
     }
@@ -527,7 +647,8 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
 
   return {
     camera,
-    pick: () => pickTrain(cam, dyn),
+    pick: pickRiot,
+    fling,
     launch: (id, now) => inferno?.launch(id, now),
     catastrophe(wave) {
       const point = path(

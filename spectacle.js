@@ -2,6 +2,7 @@ import * as T from "three";
 import { outlines } from "./glyphs.js";
 import { rand } from "./engine.js";
 import { smooth, clamp01 } from "./ending.js";
+import { cosmos3D } from "./cosmos.js";
 
 const tau = Math.PI * 2;
 const fade = (t, a, b, d) => smooth((t - a) / d) * smooth((b - t) / d);
@@ -205,7 +206,10 @@ export function spectacle(
       arm: i % 4,
     };
   });
-  const globe = collapse ? planet() : null;
+  // Keep the old 2D cinematic as a graceful WebGL fallback.
+  const cosmos = collapse ? cosmos3D(root, reduced) : null;
+  if (cosmos) canvas.style.opacity = "0";
+  const globe = collapse && !cosmos ? planet() : null;
   let words,
     title,
     fallback = false;
@@ -550,7 +554,21 @@ export function spectacle(
     g.fillStyle = "#000";
     g.fillRect(-w, -h, w * 2, h * 2);
     root.style.opacity = clamp01((seconds - t) / 1.12);
-    if (collapse) space(t);
+    if (collapse && cosmos) {
+      cosmos.paint(t, cw, ch);
+      // A single low-opacity flash on each destructive beat, not rapid strobing.
+      const pulse = Math.max(
+        0,
+        1 - Math.abs(t - 2.15) / 0.22,
+        1 - Math.abs(t - 6.5) / 0.28,
+      );
+      canvas.style.opacity = String(pulse * (reduced ? 0.12 : 0.7));
+      canvas.style.zIndex = "1";
+      if (pulse) {
+        g.fillStyle = "#fff4cc";
+        g.fillRect(-w, -h, w * 2, h * 2);
+      }
+    } else if (collapse) space(t);
     else if (t < 10) opening(t, w, h);
     else triumph(t, w, h);
   }
@@ -590,6 +608,7 @@ export function spectacle(
         stop?.();
         const poster = collapse ? null : takePoster();
         title?.dispose();
+        cosmos?.dispose();
         root.remove();
         resolve(poster);
         return;

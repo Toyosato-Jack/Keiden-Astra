@@ -131,7 +131,7 @@ export function interference() {
     fx.style.setProperty("--tear", Math.floor(Math.random() * 100) + "%");
     if (!reduced && Math.random() < 0.9) {
       const nodes = document.querySelectorAll(
-        ".corrupt, .seized h1, .assignment .banner small, .assignment .banner h2, .assignment h3, .contractTable td.left, .contractTable th, .nightOps .board b, .nightOps .caption, .nightOps .sendoff small, .brief h2, .brief small",
+        ".corrupt, .seized h1, .assignment .banner small, .assignment .banner h2, .assignment h3, .contractTable td.left, .contractTable th, .nightOps .board b, .nightOps .caption:not(.chaosCaption), .nightOps .sendoff small, .brief h2, .brief small",
       );
       for (const el of nodes) {
         if (Math.random() > 0.74) continue;
