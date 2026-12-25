@@ -10,8 +10,8 @@ import { length } from "./engine.js";
 const src = fs
   .readFileSync("app.js", "utf8")
   .replace(
-    "W = world(canvas, P, sceneState, mission);",
-    "W = world(canvas, P, sceneState, mission); window.testRace={ S, W, mission };",
+    "W = world(canvas, P, sceneState, mission, { grand });",
+    "W = world(canvas, P, sceneState, mission, { grand }); window.testRace={ S, W, mission };",
   );
 const js = buildSync({
   stdin: { contents: src, resolveDir: process.cwd() },

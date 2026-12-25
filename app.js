@@ -1268,7 +1268,7 @@ function start(buffer, grand) {
   canvas.style.display = "block";
   app.innerHTML = `<div class="hud"><div class="board" id="board"></div><aside class="raceRight"><div class="metrics" id="metrics"></div><button id="centerView" data-act="center">ドラッグで見回す</button>${!job && (G.bets.length || G.top.length) ? '<details id="liveSlips" open></details>' : ""}</aside><div class="caption" id="caption">まもなく発車</div><div class="controls"><select id="cam">${join(cams, (s, i) => '<option value="' + i + '">' + (i + 1) + " " + s + "</option>")}</select>${[1, 2, 4].map((i) => btn("×" + i, "speed " + i, i === 1 ? "on" : "")).join("")}${btn(muted ? "音×" : "音♪", "mute")}${btn("結果へ", "skip", "primary")}</div></div>`;
   try {
-    W = world(canvas, P, sceneState, mission);
+    W = world(canvas, P, sceneState, mission, { grand });
     if (mission) missionHud();
   } catch (e) {
     console.error(e);

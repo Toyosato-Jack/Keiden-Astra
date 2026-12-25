@@ -1,4 +1,10 @@
 import { makeStage } from "./stunt.js";
+import {
+  christmasActive,
+  christmasColor,
+  santaGeometry,
+  snowScene,
+} from "./winter.js";
 import { sceneTime } from "./ending.js";
 import * as T from "three";
 import { fleet } from "./fleet.js";
@@ -25,7 +31,7 @@ import {
 } from "./engine.js";
 const V = (...a) => new T.Vector3(...a),
   pi = Math.PI;
-export function world(canvas, P, S, mission = null) {
+export function world(canvas, P, S, mission = null, raceOptions = null) {
   const { c, w } = P,
     L = length(c),
     distance = L * (P.laps || 2),
@@ -35,6 +41,10 @@ export function world(canvas, P, S, mission = null) {
     night = c === 0,
     scene = new T.Scene(),
     cam = new T.PerspectiveCamera(56, 1, 0.16, 1050);
+  // The gallery remains unchanged. The special scene can expire mid-race.
+  const holiday = !!raceOptions && christmasActive();
+  const heavySnow = holiday && !!raceOptions.grand;
+  const hats = holiday ? santaGeometry() : null;
   const gl = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -373,6 +383,14 @@ export function world(canvas, P, S, mission = null) {
     return item;
   }
   let person = null;
+  const hatParts = hats
+    ? [
+        [hats.body, "#dc122c"],
+        [hats.brim, "#fff8ef"],
+        [hats.pom, "#fff8ef"],
+      ]
+    : [];
+
   function put(d, l, y, s, col, m, g, angle = 0) {
     let { pos, theta } = path(d, l, y),
       it = part(null, pos.toArray(), s, col, m, g);
@@ -687,6 +705,8 @@ export function world(canvas, P, S, mission = null) {
       "people",
       ball,
     );
+    for (const [geo, col] of hatParts)
+      put(d, l, y + 1.76, [0.42, 0.42, 0.42], col, "people", geo);
     for (let z of [-1, 1]) {
       const leg = put(
         d + z * 0.104,
@@ -838,6 +858,77 @@ export function world(canvas, P, S, mission = null) {
     }
   }
   fleet({ S, part, dyn, tex, mats, box, ball, flat, sparks, wet, night });
+  if (hats) {
+    // One hat on each of the ten leading cars. The client alone is black in contract mode.
+    for (const { car, x, j } of dyn)
+      if (j === 0) {
+        for (const [geo, col] of hatParts) {
+          const item = part(
+            car,
+            [0.25, 3.85, 0],
+            [2.9, 2.9, 2.9],
+            geo === hats.body ? christmasColor(mission?.client, x.n) : col,
+            "base",
+            geo,
+          );
+          // Face the curved pompom sideways; it is visible from the nose.
+          obj.rotation.y = pi / 2;
+          obj.updateMatrix();
+          item.m.copy(obj.matrix);
+        }
+      }
+  }
+  let snowLand = null,
+    snowBank = null;
+  if (heavySnow) {
+    snowLand = tex(384, 384, (g) => {
+      g.fillStyle = "#e8f0f8";
+      g.fillRect(0, 0, 384, 384);
+      for (let i = 0; i < 2700; i++) {
+        const a = Math.random() * 0.15;
+        g.fillStyle =
+          i % 2 ? `rgba(137,175,207,${a})` : `rgba(255,255,255,${a})`;
+        g.beginPath();
+        g.ellipse(
+          Math.random() * 384,
+          Math.random() * 384,
+          1 + Math.random() * 8,
+          1 + Math.random() * 4,
+          Math.random() * Math.PI,
+          0,
+          Math.PI * 2,
+        );
+        g.fill();
+      }
+    });
+    snowLand.repeat.copy(land.repeat);
+    snowBank = new T.SphereGeometry(0.5, 9, 5);
+    snowBank.userData.christmas = true;
+    for (let d = 0; d < L; d += 4.5)
+      for (const side of [-1, 1]) {
+        const station = stops.some((u) => Math.abs(d - u * L + 19) < 125);
+        const lane = side * (station ? 3.77 : 1.58);
+        put(
+          d,
+          lane,
+          -0.13,
+          [6.1, 0.88 + (d % 5) * 0.04, 3.3],
+          "#eef6ff",
+          "base",
+          snowBank,
+        );
+        if (!station)
+          put(
+            d,
+            side * 2.45,
+            -0.3,
+            [6.8, 1.0, 4.5],
+            "#eaf2f9",
+            "base",
+            snowBank,
+          );
+      }
+  }
   for (let b of Object.values(batches)) {
     let mesh = (b.mesh = new T.InstancedMesh(
       b.geo,
@@ -936,6 +1027,45 @@ export function world(canvas, P, S, mission = null) {
   for (let { car, x } of dyn) car.train = x;
   for (let { it, x } of sparks) it.spark = x;
   const mobile = matchMedia("(pointer:coarse)").matches;
+  const winter = holiday
+    ? snowScene(scene, { heavy: heavySnow, mobile })
+    : null;
+  const originalFog = {
+    color: scene.fog.color.clone(),
+    density: scene.fog.density,
+  };
+  const originalTop = dome.material.uniforms.topC.value.clone(),
+    originalLow = dome.material.uniforms.low.value.clone();
+  const originalLand = mats.land.map,
+    originalStone = mats.stone.map,
+    originalBump = mats.stone.bumpMap;
+  let winterWas = false;
+  function winterSurface(enabled) {
+    if (enabled === winterWas) return;
+    winterWas = enabled;
+    if (heavySnow) {
+      mats.land.map = enabled ? snowLand : originalLand;
+      mats.stone.map = enabled ? snowLand : originalStone;
+      mats.stone.bumpMap = enabled ? snowLand : originalBump;
+      mats.land.needsUpdate = mats.stone.needsUpdate = true;
+    }
+    scene.fog.color.copy(
+      enabled
+        ? new T.Color(heavySnow ? "#c1d2e1" : "#b2c8d8")
+        : originalFog.color,
+    );
+    scene.fog.density = enabled
+      ? heavySnow
+        ? 0.018
+        : 0.006
+      : originalFog.density;
+    dome.material.uniforms.topC.value.copy(
+      enabled ? new T.Color(night ? "#536b8b" : "#8094a8") : originalTop,
+    );
+    dome.material.uniforms.low.value.copy(
+      enabled ? new T.Color("#d3e0eb") : originalLow,
+    );
+  }
   const dynamic = Object.values(batches).filter((b) => b.items[0].parent);
   for (let b of dynamic) {
     b.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -967,6 +1097,8 @@ export function world(canvas, P, S, mission = null) {
       }
       period = nf = 0;
     }
+    const winterOn = holiday && christmasActive();
+    winterSurface(winterOn);
     const cut = mission?.cut;
     const film = cut?.type === "idol" ? sceneTime(cut.t) : 0;
     let t = S.time + film,
@@ -1187,7 +1319,8 @@ export function world(canvas, P, S, mission = null) {
     sun.target.position.copy(p.pos);
     sun.intensity = tun ? 0.04 : w ? 1.1 : night ? 1.33 : 2.6;
     scene.environmentIntensity = tun ? 0.135 : night ? 0.83 : 0.97;
-    rain.visible = (wet || c === 1) && !tun;
+    if (winterOn) sun.intensity *= heavySnow ? 0.52 : 0.8;
+    rain.visible = !winterOn && (wet || c === 1) && !tun;
     rain.position.copy(pos);
     if (rain.visible) {
       for (let i = 1; i < arr.length; i += 3)
@@ -1203,6 +1336,10 @@ export function world(canvas, P, S, mission = null) {
         !nearTrack.intersectsSphere(vehicleBounds) && car.dist > 54;
     }
     for (let b of dynamic) {
+      if (b.geo.userData.christmas) {
+        b.mesh.visible = winterOn;
+        if (!winterOn) continue;
+      }
       let count = 0;
       for (let it of b.items) {
         let car = it.parent;
@@ -1238,6 +1375,10 @@ export function world(canvas, P, S, mission = null) {
       b.mesh.instanceColor.needsUpdate = true;
     }
     for (let b of staticBatches) {
+      if (b.geo.userData.christmas && !winterOn) {
+        b.mesh.visible = false;
+        continue;
+      }
       if (mission?.cut?.directing && b.mat === "people") {
         b.mesh.visible = true;
         continue;
@@ -1253,6 +1394,15 @@ export function world(canvas, P, S, mission = null) {
     }
     // Keep the same time origin for any blast already alive at the cut.
     stage?.draw(cut?.type === "idol" ? cut.startedAt + film * 1000 : now);
+    winter?.draw(
+      winterOn,
+      now / 1000,
+      pos,
+      tun,
+      dyn,
+      cam,
+      gl.domElement.height,
+    );
     fx.render();
     return S.cars.map((a) =>
       path(a.d - 6, a.lane).pos.applyMatrix4(cam.matrixWorldInverse),
@@ -1263,6 +1413,8 @@ export function world(canvas, P, S, mission = null) {
     stage,
     dispose() {
       stage?.dispose();
+      winter?.dispose();
+      snowLand?.dispose();
       removeEventListener("resize", resize);
       scene.traverse((o) => {
         o.geometry?.dispose();
