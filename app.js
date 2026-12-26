@@ -1,3 +1,4 @@
+import { horseActive, horseOverride, setHorseOverride } from "./horses.js";
 import { titleSettings } from "./admin.js";
 import {
   assign,
@@ -189,6 +190,11 @@ const admin = titleSettings({
   toast,
   back: help,
   startLast: () => openJob(true),
+  horseOverride,
+  setHorseOverride: (v) => {
+    setHorseOverride(v);
+    refreshHorseTitle();
+  },
 });
 function help() {
   const record = onTitle() ? readCollection(storage()) : null;
@@ -200,6 +206,12 @@ function help() {
   );
   dlg.scrollTop = 0;
 }
+function refreshHorseTitle() {
+  app
+    .querySelector(".home:not(.seized)")
+    ?.classList.toggle("horse-title", horseActive());
+}
+setInterval(refreshHorseTitle, 1000);
 function home() {
   if (G.assignment?.last) {
     job = null;
@@ -218,7 +230,7 @@ function home() {
   job = null;
   mission = null;
   P = G.list[G.i];
-  app.innerHTML = `<div class="home"><header>${brand}${tools()}</header><div class="hero"><h1>競電</h1><div class="word">KEIDEN</div><div class="eyebrow">ギャンブルモード　／　鉄道レース</div>${btn("<span>" + "電券を買う" + ico('<path d="m5 5 7 7-7 7m8-14 7 7-7 7" stroke-width="3"/>') + "</span>", "open", "start")}${gate()}</div><footer><div class="flex"><i class="dot"></i><small>${G.result ? "RESULT" : "NEXT RACE"}</small><span class="race">${G.r}R</span><i class="divider"></i>${courses[P.c]}</div><div class="flex"><small>BALANCE</small>所持金 <span class="race">${yen(G.money)}</span></div></footer></div>`;
+  app.innerHTML = `<div class="home${horseActive() ? " horse-title" : ""}"><header>${brand}${tools()}</header><div class="hero"><h1>競電</h1><div class="word">KEIDEN</div><div class="eyebrow">ギャンブルモード　／　鉄道レース</div>${btn("<span>" + "電券を買う" + ico('<path d="m5 5 7 7-7 7m8-14 7 7-7 7" stroke-width="3"/>') + "</span>", "open", "start")}${gate()}</div><footer><div class="flex"><i class="dot"></i><small>${G.result ? "RESULT" : "NEXT RACE"}</small><span class="race">${G.r}R</span><i class="divider"></i>${courses[P.c]}</div><div class="flex"><small>BALANCE</small>所持金 <span class="race">${yen(G.money)}</span></div></footer></div>`;
 }
 dlg.addEventListener("close", () => {
   if (!live && !dlg.open && $("voiceCredit")) audio?.stopCommentary();
@@ -843,14 +855,16 @@ function updateRisk(dt) {
   const m = mission;
   if (!m || m.cut) return;
   const sight = W.stage.pick();
-  const readout = sight?.person
-    ? "暴走観客　照準内"
-    : sight
-      ? sight.n +
-        "番　" +
-        names[S.cars[sight.n - 1].id] +
-        (sight.n === job.idol ? " ♥" : sight.n === job.client ? " 依頼" : "")
-      : "照準内に車両なし";
+  const readout = sight?.horse
+    ? "競走馬　攻撃無効"
+    : sight?.person
+      ? "暴走観客　照準内"
+      : sight
+        ? sight.n +
+          "番　" +
+          names[S.cars[sight.n - 1].id] +
+          (sight.n === job.idol ? " ♥" : sight.n === job.client ? " 依頼" : "")
+        : "照準内に車両なし";
   if ($("readout").textContent !== readout) $("readout").textContent = readout;
   $("readout").className = sight ? "locked" : "";
   if (!m.started) return;
@@ -888,6 +902,11 @@ function shoot() {
     { duration: 240 },
   );
   if (!hit) return;
+  if (hit.horse) {
+    W.stage.explode(hit.point);
+    toast("競走馬には攻撃が効かない！");
+    return;
+  }
   if (hit.person) {
     W.stage.fling(hit.person, now);
     toast("暴走観客を吹き飛ばした");
@@ -1228,6 +1247,15 @@ async function prepareStart() {
         level: 0,
         cut: null,
         started: false,
+        onHorseHit(now) {
+          if (!hitPlayer(this, now)) return;
+          this.wasStunned = true;
+          controls();
+          const hud = app.querySelector(".hud");
+          hud?.classList.add("crowdHit");
+          setTimeout(() => hud?.classList.remove("crowdHit"), 450);
+          toast("競走馬の襲撃！ 2秒間発射不能");
+        },
         onCrowdHit(now) {
           if (!hitPlayer(this, now)) return;
           this.wasStunned = true;

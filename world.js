@@ -1,3 +1,4 @@
+import { horseActive, horseScene } from "./horses.js";
 import { makeStage } from "./stunt.js";
 import {
   christmasActive,
@@ -357,6 +358,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     dyn = [],
     signals = [],
     sparks = [];
+  const horseBuildings = [];
+  let horseBuilding = null;
   function part(parent, p, size, col, mat = "base", geo = box, rot = 0) {
     let id =
         mat +
@@ -380,6 +383,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       b,
     };
     b.items.push(item);
+    if (horseBuilding) horseBuilding.parts.push(item);
     return item;
   }
   let person = null;
@@ -802,6 +806,19 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     if (c === 0) {
       if (Math.abs(l) < 12) continue;
       let width = 12 + Math.random() * 22;
+      if (raceOptions?.grand) {
+        const pt = path(d, l, h / 2 - 1);
+        horseBuilding = {
+          d,
+          pos: pt.pos,
+          theta: pt.theta,
+          width,
+          depth: 19,
+          height: h,
+          parts: [],
+        };
+        horseBuildings.push(horseBuilding);
+      }
       put(d, l, h / 2 - 1, [width, h, 19], white, "city");
       put(d, l, h - 0.86, [width + 0.17, 0.7, 19.25], dark);
       put(d, l, h + 1, [width * 0.55, 3.3, 12], gray);
@@ -809,7 +826,10 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         put(d, l, h + 6, [0.27, 14, 0.28], gray);
         put(d, l, h + 13, [0.55, 0.56, 0.55], "#ff282d", "lit", ball);
       }
-      if (i % 4) continue;
+      if (i % 4) {
+        horseBuilding = null;
+        continue;
+      }
       put(
         d,
         l,
@@ -818,8 +838,22 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         i % 2 ? "#ff2863" : "#16aaff",
         "lit",
       );
+      horseBuilding = null;
     } else if ((c === 1 && i % 3) || (c === 3 && i % 13 === 0)) {
       h = i % 7 === 0 ? 26 : 6;
+      if (raceOptions?.grand) {
+        const pt = path(d, l, h / 2 - 1);
+        horseBuilding = {
+          d,
+          pos: pt.pos,
+          theta: pt.theta,
+          width: 10,
+          depth: 8,
+          height: h,
+          parts: [],
+        };
+        horseBuildings.push(horseBuilding);
+      }
       put(
         d,
         l,
@@ -832,6 +866,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       for (let j = -1; j <= 1; j++)
         put(d + j * 2.9, l, 3, [1.8, 1.6, 8.1], "#36516b", "glass");
       put(d, l, 1.3, [10.1, 2.6, 1.2], "#403934");
+      horseBuilding = null;
     } else {
       if (c === 2 && z < 0)
         put(
@@ -1081,6 +1116,16 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
   const stage = mission
     ? makeStage({ scene, cam, dyn, path, batches, mission })
     : null;
+  let horses = null;
+  // Lazy allocation allows races already in progress to cross the date boundary.
+  // Gallery has no race options and never runs special-event models.
+  if (stage) {
+    const originalPick = stage.pick;
+    stage.pick = () => {
+      const target = originalPick();
+      return horses ? horses.pick(cam, target) : target;
+    };
+  }
   let mat = new T.Matrix4();
   let lastClipOrigin;
   function draw(x, mode, inspection = null, look = null) {
@@ -1403,6 +1448,18 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       cam,
       gl.domElement.height,
     );
+    const horseOn = !!raceOptions && horseActive();
+    if (horseOn && !horses)
+      horses = horseScene(scene, {
+        grand: !!raceOptions.grand,
+        L,
+        path,
+        buildings: horseBuildings,
+        mission,
+        mobile,
+      });
+    horses?.draw(horseOn, t, now, cam, S.cars, S.time > 0 && !mission?.cut);
+    horses?.focus(cam);
     fx.render();
     return S.cars.map((a) =>
       path(a.d - 6, a.lane).pos.applyMatrix4(cam.matrixWorldInverse),
@@ -1414,6 +1471,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     dispose() {
       stage?.dispose();
       winter?.dispose();
+      horses?.dispose();
       snowLand?.dispose();
       removeEventListener("resize", resize);
       scene.traverse((o) => {

@@ -12,7 +12,7 @@ let js = buildSync({
 let html = read("index.template")
   .toString()
   .replace(
-    /(hero.jpg|logo.woff2|racing.woff2)/g,
+    /(horse-hero.jpg|hero.jpg|logo.woff2|racing.woff2)/g,
     (f) =>
       "data:" +
       (f.endsWith("jpg") ? "image/jpeg" : "font/woff2") +
