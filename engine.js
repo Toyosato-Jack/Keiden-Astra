@@ -228,7 +228,8 @@ export function purchased(G, rank = null) {
     )
     .sort((a, b) => b.hit - a.hit || b.amount - a.amount);
 }
-export function settle(G, M, order) {
+export const testTop5Minimum = 10_000_000;
+export function settle(G, M, order, { testTop5 = false } = {}) {
   G.winners.push(order[0].n);
   order.forEach((x, i) => (G.history[x.id] = i + 1));
   let paid = 0;
@@ -240,6 +241,10 @@ export function settle(G, M, order) {
           (a, b) => a + (b.t === t && b.keys.includes(k) ? b.unit : 0),
           0,
         );
+      // Test-only floor for the actual winning TOP5 ticket; no fabricated hits,
+      // and no effect on ordinary races or other ticket types.
+      if (testTop5 && t === 8 && units > 0)
+        price = Math.max(price, Math.ceil(testTop5Minimum / units / 10) * 10);
       paid += price * units;
       return { k, price, units, votes: M[t].v[k] || 0 };
     });
@@ -307,23 +312,52 @@ function advanceLimit(x, other) {
   return limit;
 }
 export const lastSpeedKmh = 1000;
-export function simulation(P) {
+export function validTestOrder(order) {
+  return (
+    Array.isArray(order) &&
+    order.length === 3 &&
+    order.every((n) => Number.isInteger(n) && n >= 1 && n <= 10) &&
+    new Set(order).size === 3
+  );
+}
+export function testGrid(P, order, n) {
+  if (!validTestOrder(order)) return gridSlot(P.seed, n);
+  const sequence = [
+    ...order,
+    ...P.trains.map((x) => x.n).filter((n) => !order.includes(n)),
+  ];
+  const i = sequence.indexOf(n);
+  return { row: Math.floor(i / 2), side: i % 2 ? 1 : -1, index: i };
+}
+export function simulation(P, order = null) {
+  const testing = !P.last && validTestOrder(order);
+  const reference = testing ? P.trains.find((x) => x.n === order[0]) : null;
   let { c, w, laps = 2 } = P,
     L = length(c),
     r = rand(P.seed + 225),
     grip = [1, 0.99, 0.93, 0.85][w],
     time = 0;
   let cars = P.trains.map((x) => {
-    const { row, side } = gridSlot(P.seed, x.n);
+    const { row, side } = testGrid(P, testing ? order : null, x.n);
     const stop =
       laps === 2
-        ? x.stop
+        ? testing
+          ? reference.stop
+          : x.stop
         : Array.from({ length: laps }, (_, i) =>
             i < 2 ? x.stop[i] : (x.stop[i % 2] + Math.floor(i / 2)) % 4,
           );
     const express = P.last?.idol === x.n;
     return {
       ...x,
+      ...(testing
+        ? Object.fromEntries(
+            ["v", "a", "b", "h", "s", "fit", "form"].map((k) => [
+              k,
+              reference[k],
+            ]),
+          )
+        : {}),
       d: -row * 58,
       side,
       row,
@@ -341,6 +375,13 @@ export function simulation(P) {
       wait: 0,
     };
   });
+  if (testing)
+    for (const x of cars) {
+      const { index } = testGrid(P, order, x.n);
+      x.delay = index * 1.4;
+      x.event = Infinity;
+      x.luck = 1;
+    }
   function tick() {
     time += 0.05;
     let ranked = cars.filter((x) => !x.out).sort((a, b) => b.d - a.d);
@@ -428,7 +469,7 @@ export function simulation(P) {
         x.d += stop;
         x.lap++;
         x.vv = 0;
-        x.wait = 2.2 + r() * 1.6;
+        x.wait = testing ? 3 : 2.2 + r() * 1.6;
       } else {
         if (remaining <= delta) x.end = time - 0.05 + remaining / x.vv;
         x.d += delta;

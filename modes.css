@@ -2141,3 +2141,66 @@ dialog:has(.reversal.lastWarning) {
     transition: none;
   }
 }
+
+/* One-off high payout film: fireworks, then a beveled gold award plaque. */
+dialog.jackpotFilm {
+  position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
+  border-radius: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  overflow: hidden; background: #040517; isolation: isolate;
+}
+.jackpotFilm::backdrop { background: #03030f; }
+.jackpotSky { position:absolute; inset:0; background:
+ radial-gradient(ellipse at 52% 76%, #61296188, transparent 61%),
+ radial-gradient(ellipse at 30% 9%, #27498080, transparent 55%),
+ linear-gradient(180deg,#020415,#0d1537 63%,#210e28); transition: opacity .6s; }
+.jackpotSky::after { content:""; position:absolute; inset:0; opacity:.35;
+ background-image: radial-gradient(1px 1px at 21% 15%,white,transparent),radial-gradient(1px 1px at 72% 63%,white,transparent),radial-gradient(1px 1px at 36% 44%,#bcd8ff,transparent);
+ background-size: 97px 123px,151px 101px,83px 139px; }
+.jackpotFilm canvas {position:absolute; inset:0; width:100%; height:100%; pointer-events:none;}
+.jackpotPlaque[hidden] {display:none;}
+.jackpotPlaque {position:absolute; inset:0; display:grid; place-items:center; perspective:850px; overflow:hidden;}
+.jackpotReveal .jackpotSky {opacity:.6;}
+.jackpotRays {position:absolute; width:180vmax; height:180vmax; opacity:.32;
+ background:repeating-conic-gradient(from 0deg,#ffb53466 0deg,transparent 8deg,transparent 18deg,#e43b2e66 23deg);
+ animation:jackpotSpin 36s linear infinite; mask-image:radial-gradient(black 0%,transparent 70%);}
+.jackpotFrame {position:relative; width:min(94vw,1100px); text-align:center; padding:clamp(24px,5vh,48px) 2vw;
+ border:clamp(4px,1vw,10px) ridge #ffce4d; border-radius:clamp(14px,3vw,30px);
+ background:repeating-linear-gradient(135deg,#ffbc6a08 0 1px,transparent 1px 12px),radial-gradient(ellipse at center,#651723,#14091b 70%);
+ box-shadow:0 0 0 3px #8b1a14,0 0 0 6px #ffd066, 0 0 35px #ffc32f88, inset 0 0 24px #f42a3677, 0 16px 35px #000c;
+ animation:jackpotArrive .75s cubic-bezier(.18,.9,.2,1.21) both;}
+.jackpotTop,.jackpotBottom {font:clamp(13px,3vw,25px) race,system-ui; letter-spacing:.2em; color:#ffe3a1; text-shadow:0 2px 3px black;}
+.jackpotTop span {color:#ffdd54; margin:0 .3em;}
+.jackpotMetal {position:relative; display:block; width:max-content; max-width:100%; margin:.12em auto .18em;
+ font-family:system-ui,"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif; font-weight:1000; line-height:1.1;
+ color:#ffc539; -webkit-text-stroke:1px #fff0ac; paint-order:stroke fill;
+ text-shadow:0 1px #8e3711,0 2px #8e3711,0 3px #71300b,0 4px #9d4613,0 5px #5c1a09,0 6px #75210d,0 7px #521007,0 8px #391007,0 10px 0 #19090b,0 13px 15px #000e;
+ filter:drop-shadow(0 0 1px #fff5d0) drop-shadow(0 0 5px #ff9c3a80);}
+.jackpotMetal::after {content:attr(data-text); position:absolute; inset:0; color:transparent; -webkit-text-stroke:0;
+ background:linear-gradient(180deg,#fffbe1 0%,#fff8ba 18%,#e89a1c 42%,#ffec68 47%,#fffaaf 54%,#ffc32a 62%,#be4f0c 86%,#ffe996 99%);
+ -webkit-background-clip:text; background-clip:text; text-shadow:none;}
+.jackpotLabel {font-size:clamp(34px,12.5vw,122px); letter-spacing:-.045em;}
+.jackpotValue {font-family:race,system-ui,sans-serif; font-variant-numeric:tabular-nums;
+ font-size:clamp(18px,calc(158vw / var(--chars)),164px); letter-spacing:-.025em; white-space:nowrap;}
+.jackpotSpark {position:absolute; font-size:clamp(24px,6vw,66px); color:#fff9d3; text-shadow:0 0 10px #ffd86a,0 0 35px #f9b107;
+ pointer-events:none; animation:jackpotTwinkle 2.8s ease-in-out infinite;}
+.jackpotSpark.s1 {left:9%;top:33%;}.jackpotSpark.s2 {right:8%;bottom:32%;animation-delay:1.1s;}
+.jackpotSpark.s3 {right:18%;top:24%;animation-delay:.6s;font-size:clamp(16px,4vw,46px);}
+.jackpotSkip {position:absolute; bottom:max(20px,env(safe-area-inset-bottom)); right:18px; z-index:2; background:#120c26bf; color:#fff; min-height:44px;}
+@keyframes jackpotSpin {to{transform:rotate(360deg);}}
+@keyframes jackpotArrive {from{opacity:0;transform:translateY(25vh) rotateX(-42deg) scale(.65);}to{opacity:1;transform:none;}}
+@keyframes jackpotTwinkle {0%,100%{opacity:.5;transform:scale(.7);}50%{opacity:1;transform:scale(1.12);}}
+@media(prefers-reduced-motion:reduce){.jackpotFrame,.jackpotRays,.jackpotSpark{animation:none;}.jackpotSky{transition:none;}}
+.testOrder {margin:18px 0; padding:12px; border:1px solid #ac844c; border-radius:10px; background:#271e2a;}
+.testOrder label:not(.lastChoice){display:grid;grid-template-columns:3em minmax(0,1fr);align-items:center;gap:8px;margin:6px 0;}
+.testOrder select {width:100%;min-width:0;font-size:16px;}
+.testBadge {color:#ffe8b0;background:#482f19;border:1px solid #d7a157;border-radius:6px;padding:9px 14px;margin:10px 0;font-weight:700;}
+.hud .testBadge {position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;}
+.jackpotPreview {position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2;color:#ffe8b0;background:#261b2eaa;border-radius:8px;padding:8px 12px;font-size:12px;white-space:nowrap;}
+.testRace {margin:8px 0;border:1px solid #7f694e;border-radius:7px;background:#1a1820;}
+.testRace summary {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 9px;font-weight:700;cursor:pointer;list-style:none;}
+.testRace summary::-webkit-details-marker {display:none;}
+.testRace summary::before {content:"▸";color:#ffe2a2;}
+.testRace[open] summary::before {content:"▾";}
+.testRace summary .testRaceSummary {font-size:12px;color:#ffdc92;margin-left:auto;white-space:nowrap;}
+.testRace>div {padding:0 9px 9px;}
+.testTop5Note {margin:8px 0;color:#ffe1a2;font-weight:700;}

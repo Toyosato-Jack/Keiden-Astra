@@ -1,5 +1,6 @@
 const digest =
   "aa6c24d93b1707aad3cbfcf5b8a51ad97645964f97fbf0c98d3157d552d1a3ef5dea5d81fbd739fef006970ca46411d4d19f78709f45683b253dc72576f91b88";
+import { validTestOrder } from "./engine.js";
 import { clearMessages, readCollection, reachedTerminus } from "./ending.js";
 
 // Local game setting. Do not persist the input or the unlocked state.
@@ -23,6 +24,9 @@ export function titleSettings({
   onTitle,
   horseOverride = () => false,
   setHorseOverride = () => {},
+  testTrains = () => [],
+  startOrderTest = () => {},
+  previewPayout = () => {},
 }) {
   let unlocked = false;
   const lock = () => {
@@ -100,12 +104,69 @@ export function titleSettings({
         '<label class="lastChoice"><input id="forceHorse" type="checkbox" role="switch">' +
         '<span>競走馬特別演出</span><b aria-hidden="true"></b></label>' +
         "<p>12/27以外でも競走馬の限定演出を有効にします。オフにすると通常の日付判定に戻ります。このタブのセッション内で有効です。</p>" +
-        '<div class="actions">' +
+        '<section class="testOrder"><h3>着順指定テスト（TOP5・5連戦）</h3><p>現在のTOP5番組を最初のレースから5戦テストします。1〜3着は各レース別に指定。TOP5的中時は最低1,000万円を保証します。資金・記録は保存されません。</p>' +
+        testTrains()
+          .map(
+            (race, i) =>
+              '<details class="testRace"' +
+              (i === 0 ? " open" : "") +
+              "><summary>第" +
+              race.race +
+              "R　" +
+              race.course +
+              ' <span class="testRaceSummary">1 → 2 → 3</span></summary><div>' +
+              [1, 2, 3]
+                .map((rank) => {
+                  const id = "testRank" + i + "-" + rank;
+                  return (
+                    '<label for="' +
+                    id +
+                    '">' +
+                    rank +
+                    '着<select id="' +
+                    id +
+                    '" data-test-race="' +
+                    i +
+                    '">' +
+                    race.trains
+                      .map(
+                        (x) =>
+                          '<option value="' +
+                          x.n +
+                          '"' +
+                          (x.n === rank ? " selected" : "") +
+                          ">" +
+                          x.n +
+                          "番　" +
+                          x.name +
+                          "</option>",
+                      )
+                      .join("") +
+                    "</select></label>"
+                  );
+                })
+                .join("") +
+              "</div></details>",
+          )
+          .join("") +
+        '<p id="testOrderError" role="alert"></p>' +
+        btn("指定着順で5連戦テスト開始", "startOrderTest", "primary full") +
+        btn("1000万円以上の演出をプレビュー", "previewPayout", "full") +
+        '</section><div class="actions">' +
         btn("ロックする", "adminLock") +
         btn("設定を適用", "applyAdmin", "primary") +
         "</div>",
     );
     dlg.querySelector("#forceHorse").checked = horseOverride();
+    for (const section of dlg.querySelectorAll(".testRace")) {
+      section.onchange = () => {
+        section.querySelector(".testRaceSummary").textContent = [
+          ...section.querySelectorAll("select"),
+        ]
+          .map((e) => e.value)
+          .join(" → ");
+      };
+    }
     const choice = dlg.querySelector("#forceLast");
     choice.onchange = () => {
       dlg.querySelector(".lastCaution").hidden = !choice.checked;
@@ -149,6 +210,34 @@ export function titleSettings({
           dlg.close();
           startLast();
         } else back();
+        break;
+      case "startOrderTest": {
+        if (!unlocked || !dlg.querySelector("#testRank0-1")) break;
+        const sections = [...dlg.querySelectorAll(".testRace")];
+        const order = sections.map((section) =>
+          [...section.querySelectorAll("select")].map((e) => Number(e.value)),
+        );
+        const invalid = order.findIndex((x) => !validTestOrder(x));
+        if (order.length !== 5 || invalid !== -1) {
+          dlg.querySelector("#testOrderError").textContent =
+            "第" +
+            (invalid + 1) +
+            "戦：1〜3着は異なる3編成を選択してください。";
+          if (invalid !== -1) {
+            sections[invalid].open = true;
+            sections[invalid].scrollIntoView({ block: "nearest" });
+          }
+          break;
+        }
+        dlg.close();
+        lock();
+        startOrderTest(order);
+        break;
+      }
+      case "previewPayout":
+        if (!unlocked) break;
+        dlg.close();
+        previewPayout();
         break;
       case "backToHelp":
         back();
