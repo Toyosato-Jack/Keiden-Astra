@@ -1453,6 +1453,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       horses = horseScene(scene, {
         grand: !!raceOptions.grand,
         L,
+        H,
         path,
         buildings: horseBuildings,
         mission,

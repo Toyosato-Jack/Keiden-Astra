@@ -25,6 +25,38 @@ const wrap = (a, l) => ((a % l) + l) % l;
 const delta = (a, b, l) => wrap(a - b + l / 2, l) - l / 2;
 const vec = (...v) => new T.Vector3(...v);
 
+// All horse lanes run at the same speed, including the wider/tighter bends.
+export const horseSpeedKmh = 300;
+export const horseSpeed = horseSpeedKmh / 3.6;
+export function horseProgress(start, time, lane, L, H) {
+  const centerHalf = L / 2,
+    centerCurve = centerHalf - H,
+    radius = centerCurve / Math.PI,
+    factor = 1 - (lane * 4.6) / radius,
+    half = H + centerCurve * factor,
+    whole = half * 2;
+  const base = start + H / 2,
+    laps = Math.floor(base / L),
+    around = wrap(base, L),
+    side = Math.floor(around / centerHalf),
+    part = around % centerHalf;
+  const traveled =
+    laps * whole +
+    side * half +
+    (part <= H ? part : H + (part - H) * factor) +
+    time * horseSpeed;
+  const newLap = Math.floor(traveled / whole),
+    within = wrap(traveled, whole),
+    newSide = Math.floor(within / half),
+    newPart = within % half;
+  return (
+    newLap * L +
+    newSide * centerHalf +
+    (newPart <= H ? newPart : H + (newPart - H) / factor) -
+    H / 2
+  );
+}
+
 // The clearance arch covers the entire three-car formation, not just the nose.
 export function leapHeight(d, lane, cars, L) {
   let height = 0;
@@ -62,7 +94,7 @@ const silks = [
 // The same geometry and material are instanced across every animal.
 export function horseScene(
   scene,
-  { grand, L, path, buildings, mission, mobile },
+  { grand, L, H, path, buildings, mission, mobile },
 ) {
   const count = grand ? 105 : 5,
     animals = [];
@@ -177,11 +209,7 @@ export function horseScene(
       side,
       d,
       lane,
-      speed: track
-        ? 24 + i * 1.45
-        : herd
-          ? 29 + (j % 8) * 0.48
-          : 26 + (j % 8) * 1.1,
+      speed: horseSpeed,
       phase: i * 2.399,
       scale: 0.92 + (i % 7) * 0.035,
       color: i % coats.length,
@@ -252,7 +280,7 @@ export function horseScene(
     const k = h.color,
       c = coatColor[k],
       darkHair = hairColor[k],
-      tick = t * 10.1 + h.phase;
+      tick = t * 15.2 + h.phase;
     const p = h.pos;
     root.position.copy(p);
     root.rotation.set(0, h.yaw, 0);
@@ -407,7 +435,7 @@ export function horseScene(
     for (const m of batches) m.count = 0;
     const cam = camera.position;
     for (const h of animals) {
-      const d = h.d + t * h.speed,
+      const d = horseProgress(h.d, t, h.lane, L, H),
         lane = h.lane + 0.08 * Math.sin(t * 1.8 + h.phase);
       const pt = path(d, lane),
         jump = h.track ? leapHeight(d, lane, cars, L) : 0;
@@ -425,8 +453,18 @@ export function horseScene(
         running &&
         (h.track || (h.side < 0 && Math.abs(h.lane) < 3.4))
       ) {
-        const lap = Math.floor((d + 33) / L),
+        const lap = Math.floor((d + 2) / L),
           q = delta(d, 0, L);
+        const crossed =
+          h.prevD !== undefined && Math.floor((h.prevD + 2) / L) < lap;
+        if ((crossed || (q >= -2 && q <= 12)) && h.lastLap !== lap) {
+          h.lastLap = lap;
+          if (now - lastStrike >= 500) {
+            lastStrike = now;
+            attackCount++;
+            mission.onHorseHit?.(now);
+          }
+        }
         if (q >= -33 && q <= 36) {
           const blend = q < 0 ? smooth((q + 33) / 33) : 1 - smooth(q / 36);
           // Stop just in front of the player's eye to keep the impact readable
@@ -439,33 +477,29 @@ export function horseScene(
           if (q > 2) h.yaw = -pt.theta;
           h.charge = blend > 0.4;
           h.focus = blend;
-          if (
-            q >= -2 &&
-            (q <= 12 || (h.prevD !== undefined && delta(h.prevD, 0, L) < -2)) &&
-            h.lastLap !== lap
-          ) {
-            h.lastLap = lap;
-            if (now - lastStrike >= 500) {
-              lastStrike = now;
-              attackCount++;
-              mission.onHorseHit?.(now);
-            }
-          }
         }
       }
       if (grand && running && !h.track && !h.charge) {
-        for (const building of grid.get(cell(h.pos.x, h.pos.z)) || []) {
-          if (destroyed.has(building)) continue;
-          // footprint in local building coordinates
-          const hx = h.pos.x - building.pos.x,
-            hz = h.pos.z - building.pos.z,
-            xd = hx * Math.cos(building.theta) + hz * Math.sin(building.theta),
-            zd = -hx * Math.sin(building.theta) + hz * Math.cos(building.theta);
-          if (
-            Math.abs(xd) < building.width / 2 + 1.3 &&
-            Math.abs(zd) < building.depth / 2 + 1.3
-          )
-            breakBuilding(building, t);
+        // Sweep the route between frames; a 300 km/h horse must not tunnel
+        // through buildings at 4x speed or on a slow phone.
+        const from = h.prevD === undefined ? d : Math.min(d, h.prevD);
+        const steps = Math.max(1, Math.ceil((d - from) / 4));
+        for (let i = 1; i <= steps; i++) {
+          const point = path(from + ((d - from) * i) / steps, lane).pos;
+          for (const building of grid.get(cell(point.x, point.z)) || []) {
+            if (destroyed.has(building)) continue;
+            const hx = point.x - building.pos.x,
+              hz = point.z - building.pos.z,
+              xd =
+                hx * Math.cos(building.theta) + hz * Math.sin(building.theta),
+              zd =
+                -hx * Math.sin(building.theta) + hz * Math.cos(building.theta);
+            if (
+              Math.abs(xd) < building.width / 2 + 1.3 &&
+              Math.abs(zd) < building.depth / 2 + 1.3
+            )
+              breakBuilding(building, t);
+          }
         }
       }
       h.prevD = d;

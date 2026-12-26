@@ -3,8 +3,33 @@ import fs from "node:fs";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import bin from "@sparticuz/chromium";
-import { horseStart, horseEnd, horseActive, leapHeight } from "./horses.js";
+import {
+  horseStart,
+  horseEnd,
+  horseActive,
+  leapHeight,
+  horseSpeed,
+  horseSpeedKmh,
+  horseProgress,
+} from "./horses.js";
 assert.equal(horseEnd - horseStart, 86400000);
+assert.equal(horseSpeedKmh, 300);
+const L = 1800,
+  H = 300,
+  R = (L / 2 - H) / Math.PI;
+for (const lane of [-18, -0.5, 0.5, 18]) {
+  assert.ok(Math.abs(horseProgress(0, 1, lane, L, H) - horseSpeed) < 1e-7);
+  const curveStart = H / 2 + 35,
+    factor = 1 - (lane * 4.6) / R;
+  assert.ok(
+    Math.abs(
+      (horseProgress(curveStart, 0.1, lane, L, H) - curveStart) * factor -
+        horseSpeed * 0.1,
+    ) < 1e-7,
+  );
+  const lap = (L - lane * 4.6 * 2 * Math.PI) / horseSpeed;
+  assert.ok(Math.abs(horseProgress(-40, lap, lane, L, H) - (-40 + L)) < 1e-6);
+}
 for (const [date, want] of [
   [horseStart - 1, false],
   [horseStart, true],
@@ -51,6 +76,7 @@ const code = await build({
   window.inspectHorse=()=>({
     active:horseOn,count:horses?.animals.length??0,track:horses?.animals.filter(h=>h.track).length??0,
     visible:horses?.animals.filter(h=>h.visible).length??0,
+    speeds:horses?.animals.map(h=>h.speed*3.6)??[],
     jumped:horses?.animals.filter(h=>h.track&&h.pos.y>4.6).length??0,
     charging:horses?.animals.filter(h=>h.charge).length??0,
     broken:horses?.destroyed.size??0,debris:horses?.debris.count??0,
@@ -79,7 +105,7 @@ const code = await build({
   };
   window.horseHerd=()=>{
     const herd=horses.animals.filter(h=>!h.track&&Math.abs(h.lane)<8);
-    const d=herd[Math.floor(herd.length/2)].d+t*herd[Math.floor(herd.length/2)].speed;
+    const d=herd[Math.floor(herd.length/2)].prevD;
     const target=path(d,0,1.3).pos;
     cam.position.copy(path(d-29,0,36).pos);
     cam.lookAt(target);cam.fov=58;cam.updateProjectionMatrix();cam.updateMatrixWorld();fx.render();
@@ -90,7 +116,7 @@ const code = await build({
     const building=destroyed.sort((a,b)=>a.pos.distanceTo(cam.position)-b.pos.distanceTo(cam.position))[0];
     const h=building?candidates.sort((a,b)=>a.pos.distanceTo(building.pos)-b.pos.distanceTo(building.pos))[0]:candidates[0];
     if(!h)return false;
-    const d=h.d+t*h.speed,lane=h.lane;
+    const d=h.prevD,lane=h.lane;
     const insideLane=Math.sign(lane)*Math.max(1,Math.abs(lane)-3.8);
     const target=path(d+4,lane,1.4).pos;
     cam.position.copy(path(d-12,insideLane,7.5).pos);
@@ -145,6 +171,7 @@ try {
   }
   x = await p.evaluate((t) => make(true, false, t, 0), horseStart + 1000);
   assert.equal(x.count, 105);
+  assert.ok(x.speeds.every((v) => v === 300));
   assert.equal(x.track, 5);
   assert.ok(x.visible > 65);
   assert.ok(x.broken > 0);
