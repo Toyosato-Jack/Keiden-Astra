@@ -234,7 +234,7 @@ const admin = titleSettings({
     trains: program.trains.map(x => ({n:x.n, name:names[x.id]}))
   })),
   startOrderTest,
-  previewPayout: () => playPayout(12_345_678, {preview:true}),
+  previewPayout: () => playPayout(12_345_678, {preview:true, audio}),
   setHorseOverride: (v) => {
     setHorseOverride(v);
     refreshHorseTitle();
@@ -1150,7 +1150,7 @@ async function endWorld() {
   await playEndCard(app, audio, audio?.prepareEnding(null).score, {
     grade: "滅",
     lastLine: "さようなら・・・",
-    scream: audio?.prepareEnding(0).scream,
+    scream: audio?.prepareCry(),
   });
   fresh();
   t = mode = 0;
@@ -1590,12 +1590,15 @@ function start(buffer, grand) {
         const caption = $("caption");
         caption.textContent = chaosLines[chaosIndex];
         caption.classList.add("chaosCaption");
-        const variant = chaosCycle++ % 2;
+        const variant = Math.random() < 0.5 ? 0 : 1;
+        caption.dataset.bank = String(variant);
+        caption.dataset.effect = ++chaosCycle % 3 === 0 ? "alien" : "pitch";
         caption.dataset.voiceRate = chaosVoiceRate(chaosIndex, chaosCycle);
         const duration = audio?.chaosLine?.(
           chaosIndex,
           Number(caption.dataset.voiceRate),
           variant,
+          caption.dataset.effect,
         );
         chaosAt =
           now +
@@ -1651,9 +1654,10 @@ function finish(natural = false) {
   settle(G, M, S.rank(), {testTop5: !!orderTest});
   save();
   release();
-  audio?.end(resultAlerts(G.result).length, natural);
+  const jackpot = isJackpot(G.result.paid);
+  audio?.end(resultAlerts(G.result).length, natural, jackpot);
   results();
-  if (isJackpot(G.result.paid)) playPayout(G.result.paid);
+  if (jackpot) playPayout(G.result.paid, {audio});
 }
 document.addEventListener("change", (e) => {
   if (e.target.id === "adult") act("mystery").disabled = !e.target.checked;
@@ -1699,6 +1703,7 @@ document.addEventListener("click", async (e) => {
       audio = sound();
     } catch {}
   if (onTour || (mission?.cut && live)) return;
+  audio?.resume();
   if (dlg.open && admin.handle(cmd)) return;
   switch (cmd) {
     case "rescue":

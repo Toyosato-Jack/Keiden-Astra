@@ -111,6 +111,17 @@ async function page(html, virtual = false, fixture = null) {
   );
   await p.addInitScript(
     ({ virtual, fixture }) => {
+      window.jackpotStarts = 0;
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (
+          this.buffer &&
+          Math.abs(this.buffer.duration - 9.2) < 0.06 &&
+          document.querySelector(".jackpotFilm[open]")
+        )
+          window.jackpotStarts++;
+        return start.apply(this, args);
+      };
       if (fixture && !localStorage.keiden3)
         localStorage.keiden3 = JSON.stringify(fixture);
       if (virtual) {
@@ -162,6 +173,10 @@ try {
         .screenshot({ path: process.env.PAYOUT_PREVIEW + "-admin.png" });
     await click(p, "previewPayout");
     await p.locator(".jackpotFilm[open]").waitFor();
+    await p.waitForFunction(() => window.jackpotStarts === 1, null, {
+      polling: 30,
+      timeout: 5000,
+    });
     assert.equal(await p.locator(".jackpotPlaque").isVisible(), false);
     await p.waitForTimeout(1100);
     if (process.env.PAYOUT_PREVIEW)
@@ -261,6 +276,10 @@ try {
         await jsClick(q, "next");
       } else {
         await q.locator(".jackpotFilm[open]").waitFor();
+        await q.waitForFunction(() => window.jackpotStarts === 1, null, {
+          polling: 30,
+          timeout: 5000,
+        });
         const award = await q.locator(".jackpotValue").textContent();
         assert.ok(Number(award.replace(/[^0-9]/g, "")) >= 10_000_000);
         assert.match(
@@ -279,11 +298,9 @@ try {
         await q.evaluate(() => document.querySelector(".jackpotSkip")?.click());
         await q.locator(".jackpotFilm").waitFor({ state: "detached" });
         if (process.env.PAYOUT_PREVIEW)
-          await q
-            .locator(".receipt")
-            .screenshot({
-              path: process.env.PAYOUT_PREVIEW + "-top5-receipt.png",
-            });
+          await q.locator(".receipt").screenshot({
+            path: process.env.PAYOUT_PREVIEW + "-top5-receipt.png",
+          });
       }
     }
     await q
@@ -331,6 +348,10 @@ try {
     expected.result.paid,
   );
   await r.locator(".jackpotFilm[open]").waitFor();
+  await r.waitForFunction(() => window.jackpotStarts === 1, null, {
+    polling: 30,
+    timeout: 5000,
+  });
   await r.evaluate(() => jump(20000));
   assert.equal(
     await r.locator(".jackpotValue").textContent(),

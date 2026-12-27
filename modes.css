@@ -2076,7 +2076,8 @@ dialog:has(.reversal.lastWarning) {
   place-content: center;
   margin: 0;
   white-space: pre-line;
-  font: 1000 clamp(25px, 9vmin, 112px)/1.3 sans-serif;
+  text-align: center;
+  font: 1000 min(6.8vw, 13vh, 112px)/1.3 sans-serif;
   color: #f51220;
   text-shadow: 0 0 0.24em #ff001f;
   animation: collapseShake 0.14s linear infinite;

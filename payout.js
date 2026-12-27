@@ -5,8 +5,10 @@ export const payoutAmount = (paid) => "¥" + paid.toLocaleString("ja-JP");
 
 // Presentation only: the amount is already settled, and this screen never
 // touches the game balance or storage.
-export function playPayout(paid, { preview = false } = {}) {
+export function playPayout(paid, { preview = false, audio = null } = {}) {
   if (!isJackpot(paid) || document.querySelector(".jackpotFilm")) return;
+  const track = audio?.preparePayout();
+  const reveal = 3.02;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const dia = document.createElement("dialog");
   dia.className = "jackpotFilm";
@@ -34,11 +36,37 @@ export function playPayout(paid, { preview = false } = {}) {
   const canvas = dia.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   let raf,
-    timer,
     width,
     height,
     dpr,
-    start = performance.now();
+    start,
+    hiddenAt = null,
+    stopAudio,
+    revision = 0;
+  // Seek to the same point as the fireworks even on a cold decode or app switch.
+  function sync() {
+    const token = ++revision;
+    stopAudio?.();
+    stopAudio = null;
+    if (document.hidden) {
+      if (hiddenAt === null) hiddenAt = performance.now();
+      cancelAnimationFrame(raf);
+      return;
+    }
+    if (hiddenAt !== null) {
+      start += performance.now() - hiddenAt;
+      hiddenAt = null;
+      raf = requestAnimationFrame(frame);
+    }
+    if (!track) return;
+    track.then((buffer) => {
+      if (!buffer || !dia.open || token !== revision || document.hidden) return;
+      const elapsed = Math.max(0, (performance.now() - start) / 1000);
+      const offset = (reduced ? reveal : 0) + elapsed;
+      if (offset < buffer.duration)
+        stopAudio = audio.playClip(buffer, offset, buffer.duration - offset);
+    });
+  }
   function resize() {
     width = innerWidth;
     height = innerHeight;
@@ -51,7 +79,9 @@ export function playPayout(paid, { preview = false } = {}) {
   window.addEventListener("resize", resize);
   function cleanup() {
     cancelAnimationFrame(raf);
-    clearTimeout(timer);
+    ++revision;
+    stopAudio?.();
+    document.removeEventListener("visibilitychange", sync);
     window.removeEventListener("resize", resize);
     dia.remove();
   }
@@ -152,17 +182,18 @@ export function playPayout(paid, { preview = false } = {}) {
       }
       ctx.globalCompositeOperation = "source-over";
     }
-    if (reduced || t >= 3.02) {
+    if (reduced || t >= reveal) {
       if (title.hidden) {
         title.hidden = false;
         dia.classList.add("jackpotReveal");
-        clearTimeout(timer);
-        timer = setTimeout(() => dia.close(), reduced ? 4500 : 6300);
       }
+      if (t >= (reduced ? 6.3 : reveal + 6.3)) return dia.close();
     }
     raf = requestAnimationFrame(frame);
   }
+  start = performance.now();
   raf = requestAnimationFrame(frame);
-  timer = setTimeout(() => dia.close(), 16000);
+  document.addEventListener("visibilitychange", sync);
+  sync();
   return dia;
 }

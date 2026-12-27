@@ -28,7 +28,7 @@ export const chaosLines = [
   "スタジアムを税金で建てろや！",
 ];
 export const restartText = "最初からやり直しです。";
-export const rageText = "ぬくもりを\n無断学習するな！";
+export const rageText = "ぬくもりを、\n無断学習するなあああああ！";
 export function nextChaos(previous = -1, random = Math.random) {
   const n = Math.floor(
     random() * (chaosLines.length - (previous >= 0 ? 1 : 0)),

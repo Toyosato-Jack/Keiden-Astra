@@ -1,9 +1,14 @@
 import { createBroadcast } from "./broadcast.js";
 import {
-  chaosVoiceAssets,
   chaosVoiceCues,
-  collapseShoutAsset,
+  firstTransient,
+  voiceLengths,
 } from "./chaos-voices.js";
+import maleBank from "./chaos-male.mp3";
+import femaleBank from "./chaos-female.mp3";
+import payoutMusic from "./jackpot.mp3";
+import rageClip from "./collapse-rage.mp3";
+import collapseCry from "./collapse-cry.mp3";
 import g1Music from "./g1.mp3";
 import regularMusic from "./race.mp3";
 import requiemMusic from "./requiem.mp3";
@@ -138,7 +143,30 @@ export function sound() {
     note(0, 3, 0.073);
   }
   const music = new Map();
-  function loadTrack(url) {
+  // Some decoders retain the MP3 encoder delay. Locate the same transient
+  // used when we measured the cue sheet and trim the leading padding once,
+  // before the buffer is shared by the commentary and the red stamps.
+  function alignBank(buffer, bank) {
+    const extra = buffer.duration - voiceLengths[bank];
+    if (extra < 0.002) return buffer;
+    const rate = buffer.sampleRate;
+    const data = buffer.getChannelData(0);
+    const ref = firstTransient[bank] / 24000;
+    const max = Math.min(0.08, extra + 0.002);
+    const stop = Math.ceil((ref + max) * rate);
+    let n = 0;
+    while (n < stop && Math.abs(data[n]) <= 0.1) n++;
+    if (n >= stop) return buffer;
+    const samples = n - Math.round(ref * rate);
+    if (samples < 0.002 * rate || samples > max * rate) return buffer;
+    for (let i = 0; i < buffer.numberOfChannels; i++) {
+      const channel = buffer.getChannelData(i);
+      channel.copyWithin(0, samples);
+      channel.fill(0, channel.length - samples);
+    }
+    return buffer;
+  }
+  function loadTrack(url, bank = -1) {
     if (!music.has(url)) {
       music.set(
         url,
@@ -147,7 +175,21 @@ export function sound() {
             if (!r.ok) throw Error("Audio unavailable");
             return r.arrayBuffer();
           })
-          .then((data) => c.decodeAudioData(data))
+          .then(async (data) => {
+            // Keep the long mono voice banks at their native sample rate.
+            const Offline =
+              window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            if (bank >= 0 && Offline) {
+              try {
+                const buffer = await new Offline(1, 1, 24000).decodeAudioData(
+                  data.slice(0),
+                );
+                return alignBank(buffer, bank);
+              } catch {}
+            }
+            const buffer = await c.decodeAudioData(data);
+            return bank >= 0 ? alignBank(buffer, bank) : buffer;
+          })
           .catch(() => {
             music.delete(url);
             return null;
@@ -161,6 +203,21 @@ export function sound() {
   let chaosBuffers = [],
     shoutBuffer = null;
   const stormVoices = [];
+  let unlocked = false;
+  function resume() {
+    if (c.state !== "running") c.resume().catch(() => {});
+    if (unlocked) return;
+    // Prime Web Audio in the original tap before any asynchronous decoding.
+    const ping = c.createBufferSource();
+    ping.buffer = c.createBuffer(1, 1, c.sampleRate);
+    ping.connect(master);
+    ping.onended = () => ping.disconnect();
+    ping.start();
+    unlocked = true;
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && unlocked && !silent) resume();
+  });
   function stopChaos() {
     if (chaosSource) {
       chaosSource.stop();
@@ -172,7 +229,14 @@ export function sound() {
   }
   // Decode the two whole recordings once and use verified line boundaries.
   // BufferSource offset/duration plays just one sentence without new synthesis.
-  function sliceVoice(index, variant, rate, crowd = false, pan = 0) {
+  function sliceVoice(
+    index,
+    variant,
+    rate,
+    crowd = false,
+    pan = 0,
+    effect = "pitch",
+  ) {
     const bank = variant % chaosBuffers.length;
     const buffer = chaosBuffers[bank],
       cue = chaosVoiceCues[bank]?.[index];
@@ -193,7 +257,20 @@ export function sound() {
     filter.Q.value = 0.65;
     gain.gain.value = crowd ? 0.12 : 0.85;
     stereo.pan.value = Math.max(-0.9, Math.min(0.9, pan));
-    voice.connect(filter).connect(gain).connect(stereo).connect(master);
+    let carrier, depth, ring;
+    if (effect === "clean") voice.connect(gain);
+    else if (effect === "alien") {
+      carrier = c.createOscillator();
+      depth = c.createGain();
+      ring = c.createGain();
+      carrier.frequency.value = 44 + Math.random() * 32;
+      depth.gain.value = 0.71;
+      ring.gain.value = 0.29;
+      carrier.connect(depth).connect(ring.gain);
+      voice.connect(filter).connect(ring).connect(gain);
+      carrier.start();
+    } else voice.connect(filter).connect(gain);
+    gain.connect(stereo).connect(master);
     let stopped = false;
     const playback = {
       duration: duration / rate,
@@ -209,6 +286,12 @@ export function sound() {
     };
     voice.onended = () => {
       stopped = true;
+      if (carrier) {
+        carrier.stop();
+        carrier.disconnect();
+        depth.disconnect();
+        ring.disconnect();
+      }
       voice.disconnect();
       filter.disconnect();
       gain.disconnect();
@@ -225,11 +308,17 @@ export function sound() {
     current = null;
   }
   return {
-    resume() {
-      c.resume();
+    resume,
+    preparePayout() {
+      return loadTrack(payoutMusic);
     },
+    prepareCry() {
+      return loadTrack(collapseCry);
+    },
+    stopChaos,
     async prepare(g1, trains, special = false) {
-      c.resume();
+      resume();
+      if (!special) this.preparePayout();
       const [track] = await Promise.all([
         loadTrack(g1 ? g1Music : regularMusic),
         // Ordinary races are unchanged; last chance requires only its own clips.
@@ -238,12 +327,19 @@ export function sound() {
       return track;
     },
     async prepareChaos() {
-      chaosBuffers = await Promise.all(chaosVoiceAssets.map(loadTrack));
-      if (collapseShoutAsset) shoutBuffer = await loadTrack(collapseShoutAsset);
+      const [male, female, rage] = await Promise.all([
+        loadTrack(maleBank, 0),
+        loadTrack(femaleBank, 1),
+        loadTrack(rageClip),
+        this.prepareCry(),
+      ]);
+      chaosBuffers = [male, female];
+      shoutBuffer = rage;
+      return !!(male && female && rage);
     },
-    chaosLine(index, rate, variant = 0) {
+    chaosLine(index, rate, variant = 0, effect = "pitch") {
       stopChaos();
-      chaosSource = sliceVoice(index, variant, rate);
+      chaosSource = sliceVoice(index, variant, rate, false, 0, effect);
       return chaosSource?.duration;
     },
     // Start the same indexed line on the exact animation frame as its red stamp.
@@ -251,14 +347,24 @@ export function sound() {
     stormLine(index, variant, rate, pan) {
       if (silent) return;
       while (stormVoices.length >= 14) stormVoices.shift().stop();
-      const voice = sliceVoice(index, variant, rate, true, pan);
+      const voice = sliceVoice(
+        index,
+        variant,
+        rate,
+        true,
+        pan,
+        Math.random() < 0.32 ? "alien" : "pitch",
+      );
       if (voice) stormVoices.push(voice);
     },
     stopStorm,
-    async collapseShout() {
-      if (!collapseShoutAsset || silent) return;
-      const buffer = shoutBuffer ?? (await loadTrack(collapseShoutAsset));
-      if (buffer) return this.playClip(buffer, 0, buffer.duration);
+    collapseShout(offset = 0) {
+      if (shoutBuffer)
+        return this.playClip(
+          shoutBuffer,
+          offset,
+          shoutBuffer.duration - offset,
+        );
     },
     prepareSong() {
       // A long stereo recording is only requested on the completion route.
@@ -507,16 +613,16 @@ export function sound() {
       return broadcast.preview(id, race);
     },
     stopCommentary: broadcast.stop,
-    end(alerts = 0, preserve = false) {
+    end(alerts = 0, preserve = false, jackpot = false) {
       stopMusic();
       stands(alerts);
-      if (!preserve) broadcast.stop();
+      if (!preserve || jackpot) broadcast.stop();
       voices.forEach(({ o, n }) => {
         o.stop();
         n.stop();
       });
       voices = [];
-      song([392, 523, 659, 784, 659, 784, 1046]);
+      if (!jackpot) song([392, 523, 659, 784, 659, 784, 1046]);
     },
   };
 }

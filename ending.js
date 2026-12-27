@@ -204,12 +204,21 @@ export function resetRecords(storage) {
   storage.removeItem("keiden.title");
 }
 // Safari may suspend a tab while the ending is playing. Resume both clocks together.
-async function playCard(animations, audio, buffer, duration, lead = 0) {
+async function playCard(
+  animations,
+  audio,
+  buffer,
+  duration,
+  lead = 0,
+  cry = null,
+) {
   const fade = animations[0];
-  let stopSound;
+  let stopSound, stopCry;
   function sync() {
     stopSound?.();
     stopSound = null;
+    stopCry?.();
+    stopCry = null;
     for (const animation of animations) {
       if (animation.playState === "finished") continue;
       if (document.hidden) animation.pause();
@@ -218,6 +227,14 @@ async function playCard(animations, audio, buffer, duration, lead = 0) {
     const elapsed = Number(fade.currentTime) || 0;
     const offset = Math.max(0, elapsed - lead);
     if (!document.hidden && elapsed < duration) {
+      const pos = elapsed / 1000 - 0.22;
+      if (cry && pos < cry.duration)
+        stopCry = audio?.playClip(
+          cry,
+          Math.max(0, pos),
+          cry.duration - Math.max(0, pos),
+          Math.max(0, -pos),
+        );
       stopSound = audio?.playClip(
         buffer,
         offset / 1000,
@@ -233,6 +250,7 @@ async function playCard(animations, audio, buffer, duration, lead = 0) {
   } finally {
     document.removeEventListener("visibilitychange", sync);
     stopSound?.();
+    stopCry?.();
   }
 }
 
@@ -297,7 +315,7 @@ export async function playEndCard(
   { grade = "完", lastLine = "全データを消しました・・・", scream = null } = {},
 ) {
   const duration = 10_000;
-  const buffer = await score;
+  const [buffer, cry] = await Promise.all([score, scream]);
   host.innerHTML =
     '<section class="epilogue"><div><b>' +
     grade +
@@ -331,11 +349,7 @@ export async function playEndCard(
       }),
     );
   });
-  const cry = await scream;
-  // The already bundled male scream is reused only on the collapse route.
-  const stopCry = cry ? audio?.playClip(cry, 0, cry.duration, 0.55) : null;
-  await playCard(animations, audio, buffer, duration);
-  stopCry?.();
+  await playCard(animations, audio, buffer, duration, 0, cry);
 }
 
 export const verdict = "お前は人の心がないゴミ";

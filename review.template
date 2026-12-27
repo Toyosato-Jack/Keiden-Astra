@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Keiden-Astra ｜ 演出と音声の試聴</title>
+<style>
+/*STYLE*/
+@font-face{font-family:race;src:url(racing.woff2) format('woff2')}
+:root{color-scheme:dark;--line:#293244;--ink:#f1f4fc;--gold:#ffce71}
+*{box-sizing:border-box}
+body{margin:0;background:#090f1a;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans CJK JP",sans-serif}
+main{width:min(100%,848px);margin:auto;padding:0 max(18px,env(safe-area-inset-left)) 70px}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:23px 0 16px}
+header span{color:#b3c2dc;font-size:12px;font-weight:600;letter-spacing:.07em}
+header b{font:23px race,sans-serif;letter-spacing:.035em}
+header b i{color:#ff4f62;font-style:normal}
+main h1,main h2,main p{margin:0}
+main h1{font-size:clamp(25px,4.3vw,35px);margin:20px 0 5px}
+main h2{display:flex;align-items:center;gap:12px;font-size:21px;margin-top:27px}
+main h2 span{font-size:13px;color:#aebfdc;font-weight:500}
+#range{display:grid;gap:7px;grid-template-columns:repeat(4,1fr);margin:13px 0 8px}
+#lines button.latest{background:#153344;color:#aff2ed;border-color:#357887}
+@media(max-width:500px){#range{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#range button{flex:auto;padding:8px;font-size:14px;min-height:44px}
+#range button[aria-pressed=true]{border-color:var(--gold)}
+#lines article[hidden]{display:none}
+#lines button[hidden]{display:none}
+#lines.latestOnly article{grid-template-columns:minmax(0,1fr) 130px}
+@media(max-width:600px){#lines.latestOnly article{grid-template-columns:1fr}#lines.latestOnly article p{grid-column:auto}}
+#lines article:has(button[aria-pressed=true]) strong{color:var(--gold)}
+main p.note{color:#acbdd7;font-size:13px}
+main button,main select,#back,.jackpotSkip{
+ background:#182638;color:#f4f7ff;min-height:46px;font:650 15px/1.35 system-ui;border:1px solid #3c516e;border-radius:10px;touch-action:manipulation;padding:9px 12px;cursor:pointer}
+main select{font-size:16px}
+main button:focus-visible,main select:focus-visible,#back:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+main button:active,#back:active{transform:translateY(1px)}
+#scenes{display:grid;gap:9px;grid-template-columns:1fr 1fr;margin-top:18px}
+#scenes button{display:flex;gap:12px;align-items:center;text-align:left;font-size:16px;font-weight:700;padding:15px 17px;min-height:76px;overflow:hidden;position:relative;isolation:isolate}
+#scenes button:before,#lines button:before{content:"";display:inline-block;flex-shrink:0;width:0;height:0;border:6px solid transparent;border-right:0;border-left:9px solid currentColor}
+#scenes button:after{content:attr(data-mark);position:absolute;right:6px;top:-52px;font-size:110px;font-weight:1000;transform:rotate(-8deg);opacity:.10;z-index:-1}
+#scenes small{display:block;font-size:12px;font-weight:500;opacity:.85;margin-top:4px}
+#jackpot{background:linear-gradient(112deg,#ffdb85,#ffaf5e);color:#2f1a06;border-color:#ffd280}
+#storm{background:linear-gradient(120deg,#471d32,#241527);border-color:#863750}
+#rage{background:linear-gradient(120deg,#522027,#331626);border-color:#a63847}
+#cry{background:linear-gradient(135deg,#22293e,#0c111d);border-color:#414f69}
+#lines article{display:grid;grid-template-columns:minmax(0,1fr) 105px 105px;gap:10px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+#lines p{display:flex;align-items:baseline;line-height:1.6;font-size:15px;font-weight:600}
+#lines strong{font:19px race;min-width:36px;color:#7f94b2}
+#lines button:before{margin-right:9px;border-width:5px 0 5px 8px}
+#lines .legacy{background:#151c28;color:#bbc7d8;border-color:#344158}
+#tools{position:sticky;top:0;display:flex;align-items:center;gap:9px;background:#090f1afa;z-index:3;padding:12px 0;border-bottom:1px solid #354969}
+#status{margin-right:auto;font-size:13px;color:var(--gold);line-height:1.45}
+#stop{background:#2a2430;border-color:#725363}
+#stop:before{content:"";display:inline-block;background:#ff8193;margin-right:7px;width:10px;height:10px}
+main button[aria-pressed=true]{background:#ffcf81!important;color:#091021!important}
+#panel{position:fixed;inset:0;border:0;padding:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;background:black;color:white;overflow:hidden}
+#stage{position:absolute;inset:0}
+#back{position:absolute;bottom:max(env(safe-area-inset-bottom),20px);right:20px;z-index:1000;background:#101728da}
+@media(max-width:600px){#lines article{grid-template-columns:1fr 1fr}#lines article p{grid-column:span 2}#scenes button{gap:8px;padding:12px;font-size:15px}#scenes small{font-size:11px}#scenes button:after{font-size:92px;top:-30px}#lines strong{min-width:32px}}
+@media(max-width:360px){#scenes button{padding:9px;gap:5px;font-size:14px}main{padding-inline:12px}#tools{gap:5px}#status{font-size:11px}}
+</style></head>
+<body><main>
+<header><b>KEIDEN<i> / </i>ASTRA</b><span>公開前プレビュー</span></header>
+<h1>演出と音声の試聴</h1>
+<p class="note">セーブデータと所持金は変わりません。強い叫び声や点滅があるため、音量を下げてから再生してください。</p>
+<div id="scenes">
+<button id="jackpot" data-mark="¥"><span>高額払い戻し<small>花火と金額表示 · 9秒</small></span></button>
+<button id="storm" data-mark="乱"><span>赤文字の連続演出<small>実況と怒号 · 28秒</small></span></button>
+<button id="rage" data-mark="叫"><span>ぬくもりを…<small>男女の怒号 · 4秒</small></span></button>
+<button id="cry" data-mark="滅"><span>「滅」の演出<small>男性の悲鳴 · 10秒</small></span></button>
+</div>
+<h2 id="speech">異常実況 <span id="total">全26文 ・ 52音声</span></h2>
+<div id="range" role="group" aria-label="試聴する番号">
+<button data-block="all" aria-pressed="true">全26文</button>
+<button data-block="first" aria-pressed="false">1〜10番</button>
+<button data-block="rest" aria-pressed="false">11〜26番</button>
+<button data-block="latest" aria-pressed="false">今回の6本</button>
+</div>
+<p id="source" class="note">1〜10番は男女、16〜21番は男性を新録。他の箇所は従来の音声です。</p>
+<div id="tools"><span id="status" role="status">停止中</span>
+<select id="tone" aria-label="声の加工"><option value="clean">原声</option><option value="low">極低音</option><option value="high">極高音</option><option value="alien">宇宙人風</option></select><button id="stop">停止</button></div>
+<div id="lines"></div></main>
+<dialog id="panel"><div id="stage"></div><button id="back">閉じる</button></dialog>
+<script>/*SCRIPT*/</script></body></html>

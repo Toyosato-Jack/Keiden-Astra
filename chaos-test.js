@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { buildSync } from "esbuild";
 import { assign } from "./last.js";
-import { chaosVoiceAssets, chaosVoiceCues } from "./chaos-voices.js";
+import { voiceLengths, chaosVoiceCues } from "./chaos-voices.js";
 import { stormTimes, stormDuration } from "./collapse.js";
 import {
   chaosLines,
@@ -84,14 +84,9 @@ try {
   await p.route("**/*", (r) =>
     r.request().url().endsWith("/index.html")
       ? r.fulfill({ contentType: "text/html", body: html })
-      : /\/chaos-(deep|clear)\.mp3$/.test(r.request().url())
-        ? r.fulfill({
-            path: new URL(r.request().url()).pathname.slice(1),
-            contentType: "audio/mpeg",
-          })
-        : r.abort(),
+      : r.abort(),
   );
-  await p.addInitScript(() => {
+  await p.addInitScript((lengths) => {
     window.ms = 0;
     performance.now = () => window.ms;
     window.requestAnimationFrame = (f) => {
@@ -118,8 +113,10 @@ try {
     AudioBufferSourceNode.prototype.start = function (...args) {
       if (this.buffer && args.length === 3) {
         window.boomAudio.push(this.buffer.duration);
-        if (this.buffer.duration > 75 && this.buffer.duration < 80) {
-          const bank = this.buffer.duration > 77.7 ? 0 : 1;
+        const bank = lengths.findIndex(
+          (t) => Math.abs(this.buffer.duration - t) < 0.09,
+        );
+        if (bank !== -1) {
           const stamp = document.querySelector(".redStorm b:last-child");
           const data = {
             bank,
@@ -149,7 +146,7 @@ try {
       a.playbackRate = 100;
       return a;
     };
-  });
+  }, voiceLengths);
   await p.goto("http://localhost/index.html");
   const job = assign({}, null, 74340060, true);
   await p.evaluate((job) => {
@@ -275,7 +272,12 @@ try {
   await p.waitForSelector(".collapseRage");
   assert.match(
     await p.locator(".collapseRage").textContent(),
-    /ぬくもりを\n無断学習するな！/,
+    /ぬくもりを、\n無断学習するなあああああ！/,
+  );
+  assert.ok(
+    await p.evaluate(() =>
+      window.boomAudio.some((t) => Math.abs(t - 4) < 0.05),
+    ),
   );
   await jump(ending + 1100);
   await jump(ending + 5400);
@@ -287,6 +289,11 @@ try {
   await jump(ending + 5500);
   await jump(ending + 12400);
   await p.waitForSelector(".collapseResult", { timeout: 30000 });
+  assert.ok(
+    await p.evaluate(() =>
+      window.boomAudio.some((t) => Math.abs(t - 1.65) < 0.05),
+    ),
+  );
   assert.ok(await p.locator(".restartGlitch").count());
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.keiden3).r), 1);
   await click("darkshare");

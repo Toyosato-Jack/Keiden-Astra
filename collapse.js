@@ -14,11 +14,18 @@ export const stormTimes = Array.from({ length: 156 }, (_, i) => i).reduce(
 export const stormDuration = stormTimes.at(-1) + 600;
 
 // Each scene has its own visible clock. Suspended tabs do not skip a stage.
-function visibleTimeline(duration, draw) {
-  return new Promise((resolve) => {
+function visibleTimeline(duration, draw, signal) {
+  return new Promise((resolve, reject) => {
     let elapsed = 0,
       previous = null,
       id;
+    function abort() {
+      cancelAnimationFrame(id);
+      document.removeEventListener("visibilitychange", sync);
+      reject(new DOMException("Preview stopped", "AbortError"));
+    }
+    if (signal?.aborted) return abort();
+    signal?.addEventListener("abort", abort, { once: true });
     function tick(now) {
       if (document.hidden) {
         previous = null;
@@ -29,6 +36,7 @@ function visibleTimeline(duration, draw) {
       draw(Math.min(duration, elapsed));
       if (elapsed >= duration) {
         document.removeEventListener("visibilitychange", sync);
+        signal?.removeEventListener("abort", abort);
         resolve();
       } else id = requestAnimationFrame(tick);
     }
@@ -41,7 +49,7 @@ function visibleTimeline(duration, draw) {
     sync();
   });
 }
-export async function playCollapseMessages(host, audio) {
+export async function playCollapseMessages(host, audio, signal) {
   host.innerHTML =
     '<section class="collapseMessages"><div class="redStorm" aria-hidden="true"></div></section>';
   const root = host.firstChild,
@@ -65,61 +73,88 @@ export async function playCollapseMessages(host, audio) {
     if (document.hidden) audio?.stopStorm?.();
   };
   document.addEventListener("visibilitychange", silenceStorm);
-  await visibleTimeline(stormDuration, (ms) => {
-    while (count < total && stormTimes[count] <= ms) {
-      const cell = order[count % order.length],
-        stamp = document.createElement("b");
-      const index = Math.floor(Math.random() * chaosLines.length);
-      stamp.textContent = chaosLines[index];
-      stamp.dataset.line = String(index);
-      const x = (((cell % cols) + 0.5) / cols) * 2 - 1;
-      stamp.style.setProperty(
-        "--x",
-        (((cell % cols) + 0.5) / cols) * 100 + (Math.random() - 0.5) * 10 + "%",
-      );
-      stamp.style.setProperty(
-        "--y",
-        ((Math.floor(cell / cols) + 0.5) / rows) * 100 +
-          (Math.random() - 0.5) * 7 +
-          "%",
-      );
-      stamp.style.setProperty("--r", (Math.random() - 0.5) * 160 + "deg");
-      stamp.style.setProperty("--size", 6 + Math.random() * 11 + "vmin");
-      storm.append(stamp);
-      audio?.stormLine?.(index, count % 2, 0.75 + Math.random() * 0.65, x);
-      if (!reduced)
-        stamp.animate(
-          [
-            {
-              transform: "translate(-50%,-50%) rotate(var(--r)) scale(1.8)",
-              opacity: 0.2,
-            },
-            {
-              transform: "translate(-50%,-50%) rotate(var(--r)) scale(1)",
-              opacity: 1,
-            },
-          ],
-          { duration: 160, fill: "both" },
+  try {
+    await visibleTimeline(
+      stormDuration,
+      (ms) => {
+        while (count < total && stormTimes[count] <= ms) {
+          const cell = order[count % order.length],
+            stamp = document.createElement("b");
+          const index = Math.floor(Math.random() * chaosLines.length);
+          stamp.textContent = chaosLines[index];
+          stamp.dataset.line = String(index);
+          const x = (((cell % cols) + 0.5) / cols) * 2 - 1;
+          stamp.style.setProperty(
+            "--x",
+            (((cell % cols) + 0.5) / cols) * 100 +
+              (Math.random() - 0.5) * 10 +
+              "%",
+          );
+          stamp.style.setProperty(
+            "--y",
+            ((Math.floor(cell / cols) + 0.5) / rows) * 100 +
+              (Math.random() - 0.5) * 7 +
+              "%",
+          );
+          stamp.style.setProperty("--r", (Math.random() - 0.5) * 160 + "deg");
+          stamp.style.setProperty("--size", 6 + Math.random() * 11 + "vmin");
+          storm.append(stamp);
+          const variant = Math.random() < 0.5 ? 0 : 1;
+          stamp.dataset.bank = String(variant);
+          audio?.stormLine?.(index, variant, 0.75 + Math.random() * 0.65, x);
+          if (!reduced)
+            stamp.animate(
+              [
+                {
+                  transform: "translate(-50%,-50%) rotate(var(--r)) scale(1.8)",
+                  opacity: 0.2,
+                },
+                {
+                  transform: "translate(-50%,-50%) rotate(var(--r)) scale(1)",
+                  opacity: 1,
+                },
+              ],
+              { duration: 160, fill: "both" },
+            );
+          count++;
+        }
+        storm.style.setProperty(
+          "--fill",
+          Math.max(0, (count / total - 0.78) / 0.22),
         );
-      count++;
-    }
-    storm.style.setProperty(
-      "--fill",
-      Math.max(0, (count / total - 0.78) / 0.22),
+      },
+      signal,
     );
-  });
-  document.removeEventListener("visibilitychange", silenceStorm);
-  audio?.stopStorm?.();
+  } finally {
+    document.removeEventListener("visibilitychange", silenceStorm);
+    audio?.stopStorm?.();
+  }
   root.replaceChildren();
-  await visibleTimeline(850, () => {});
+  await visibleTimeline(850, () => {}, signal);
   const rage = document.createElement("h1");
   rage.className = "collapseRage";
   rage.textContent = rageText;
   root.append(rage);
-  // Play the exact shout only if a recorded asset has been supplied.
-  const stop = await audio?.collapseShout?.();
-  await visibleTimeline(4100, () => {});
-  stop?.();
+  let offset = 0,
+    stop;
+  function syncRage() {
+    stop?.();
+    stop = document.hidden ? null : audio?.collapseShout?.(offset);
+  }
+  document.addEventListener("visibilitychange", syncRage);
+  syncRage();
+  try {
+    await visibleTimeline(
+      4100,
+      (ms) => {
+        offset = ms / 1000;
+      },
+      signal,
+    );
+  } finally {
+    document.removeEventListener("visibilitychange", syncRage);
+    stop?.();
+  }
   rage.remove();
   const notes = document.createElement("div");
   notes.className = "collapseReflection";
@@ -129,13 +164,17 @@ export async function playCollapseMessages(host, audio) {
     notes.append(p);
   }
   root.append(notes);
-  await visibleTimeline(6500, (ms) => {
-    notes.firstChild.style.opacity = Math.min(1, ms / 1500);
-    notes.lastChild.style.opacity = Math.min(
-      1,
-      Math.max(0, (ms - 2300) / 1600),
-    );
-  });
+  await visibleTimeline(
+    6500,
+    (ms) => {
+      notes.firstChild.style.opacity = Math.min(1, ms / 1500);
+      notes.lastChild.style.opacity = Math.min(
+        1,
+        Math.max(0, (ms - 2300) / 1600),
+      );
+    },
+    signal,
+  );
 }
 export function scrambleRestart(el) {
   if (!el) return;
