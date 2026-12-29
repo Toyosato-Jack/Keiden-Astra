@@ -72,6 +72,7 @@ export const staff = [
     "MUSIC",
     "音楽",
     "OpenAI Codex",
+    "Night Runner ／ Odds in Blue",
     "通常競走ファンファーレ",
     "GⅠ競走ファンファーレ",
     "終幕のレクイエム",

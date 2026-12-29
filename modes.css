@@ -2205,3 +2205,29 @@ dialog.jackpotFilm {
 .testRace summary .testRaceSummary {font-size:12px;color:#ffdc92;margin-left:auto;white-space:nowrap;}
 .testRace>div {padding:0 9px 9px;}
 .testTop5Note {margin:8px 0;color:#ffe1a2;font-weight:700;}
+
+/* Menu music transport. The speaker beside it still mutes the entire game. */
+.homeLink{background:transparent;padding:0;border:0;min-height:38px}
+.homeLink .brand{pointer-events:none}
+.tools .musicSwitch{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;font:800 12px Arial;letter-spacing:.08em}
+.musicSwitch i{display:inline-flex;align-items:center;justify-content:center;gap:2px;color:#f9fbff;font:normal 12px/1 Arial;width:18px;height:18px}
+.musicSwitch b{display:block;width:3px;height:14px;background:#64f2cf;transform-origin:center;animation:menuBar .48s ease-in-out infinite alternate}
+.musicSwitch b:nth-child(2){animation-delay:-.31s;height:18px}
+.musicSwitch b:nth-child(3){animation-delay:-.16s;height:11px}
+.musicSwitch b:nth-child(4){animation-delay:-.39s;height:15px}
+.tools .musicSwitch[aria-pressed=true]{color:#bffff0;border-color:#64f2cf80;background:#031f26cc}
+@keyframes menuBar{from{transform:scaleY(.23)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.musicSwitch b{animation:none}}
+@media(max-width:650px){
+  .tools .musicSwitch{min-height:38px;gap:5px;font-size:11px}
+  #app>header .musicSwitch strong{display:none}
+  #app>header>.flex{gap:7px}
+}
+@media(max-width:380px){
+  #app>header{padding:11px 8px;gap:5px}
+  #app>header .brand{font-size:17px;gap:4px}
+  #app>header .brand svg{width:25px}
+  #app>header .cash{font-size:16px}
+  #app>header .tools{gap:4px}
+  .home header{padding-inline:10px;gap:5px}
+}

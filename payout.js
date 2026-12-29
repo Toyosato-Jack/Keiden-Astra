@@ -33,6 +33,7 @@ export function playPayout(paid, { preview = false, audio = null } = {}) {
     );
   document.body.append(dia);
   dia.showModal();
+  if (preview) audio?.menu?.preview(true);
   const canvas = dia.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   let raf,
@@ -82,6 +83,7 @@ export function playPayout(paid, { preview = false, audio = null } = {}) {
     ++revision;
     stopAudio?.();
     document.removeEventListener("visibilitychange", sync);
+    if (preview) audio?.menu?.preview(false);
     window.removeEventListener("resize", resize);
     dia.remove();
   }

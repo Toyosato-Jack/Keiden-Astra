@@ -1,4 +1,5 @@
 import { createBroadcast } from "./broadcast.js";
+import { createMenuPlayer } from "./menu-music.js";
 import {
   chaosVoiceCues,
   firstTransient,
@@ -70,6 +71,7 @@ export function sound() {
   master.connect(effects);
   effects.connect(c.destination);
   const broadcast = createBroadcast(c, effects);
+  const menu = createMenuPlayer(c, master);
   delay.delayTime.value = 0.19;
   delay.connect(echo);
   echo.connect(master);
@@ -309,6 +311,7 @@ export function sound() {
   }
   return {
     resume,
+    menu,
     preparePayout() {
       return loadTrack(payoutMusic);
     },
@@ -526,6 +529,7 @@ export function sound() {
     },
     mute(v) {
       silent = v;
+      menu.mute(v);
       master.gain.value = v ? 0 : 0.49;
       if (v) {
         broadcast.stop();

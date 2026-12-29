@@ -184,10 +184,23 @@ try {
 } catch {}
 if (!G) fresh();
 const brand =
-  '<div class="brand"><svg viewBox="0 0 50 34" fill="#ff303b"><path d="M0 2h22L10 32H1L10 10H0zM25 2h12L24 15 36 32H22l-8-13zM39 2h11L33 17l-4-5z"/></svg>KEIDEN</div>';
+  '<span class="brand"><svg viewBox="0 0 50 34" fill="#ff303b"><path d="M0 2h22L10 32H1L10 10H0zM25 2h12L24 15 36 32H22l-8-13zM39 2h11L33 17l-4-5z"/></svg>KEIDEN</span>';
+let menuScene = null, brokenMusic = false, bgm = true;
+function setMenu(scene, broken = false) {
+  menuScene = scene;
+  brokenMusic = broken;
+  audio?.menu.select(bgm ? scene : null, broken);
+}
+function musicButton() {
+  if (!menuScene) return "";
+  const playing = !!audio && bgm && !muted;
+  const label = muted ? "全体ミュート中" : playing ? "BGMを止める" : "BGMを再生";
+  return `<button data-act="music" class="musicSwitch" aria-label="${label}" title="${label}" aria-pressed="${playing}" ${muted ? "disabled" : ""}>
+    <i aria-hidden="true">${playing ? "<b></b><b></b><b></b><b></b>" : "▶"}</i><strong>BGM</strong></button>`;
+}
 function tools() {
   return (
-    '<div class="tools flex">' +
+    '<div class="tools flex">' + musicButton() +
     btn(
       ico(
         '<path d="M3 9h4l5-5v16l-5-5H3z"/>' +
@@ -258,6 +271,7 @@ function refreshHorseTitle() {
 setInterval(refreshHorseTitle, 1000);
 function home() {
   if (orderTest) return endOrderTest();
+  setMenu("title", !!G.assignment?.last);
   if (G.assignment?.last) {
     job = null;
     mission = null;
@@ -292,13 +306,14 @@ function toast(s) {
   setTimeout(() => b.remove(), 2100);
 }
 function head() {
-  return `<header><div data-act="home" style="cursor:pointer">${brand}</div><div class="flex"><span class="cash">${yen(G.money)}</span>${tools()}</div></header>${stored ? "" : "保存が無効。ブラウザの設定を確認してくれ。"}<main><div class="banner between"><div><h2>第 ${G.r} R　${grade(G.r) ? "G1　" : ""}${courses[P.c]}</h2>${weather[P.w]}　線路 ${track[P.w]}　${length(P.c) * 2} m ／ 2周　10編成</div>${G.result ? "" : btn(G.bets.length || G.top.length ? "発車する ▸" : "観戦する ▸", "go", "primary")}</div>`;
+  return `<header><button class="homeLink" aria-label="タイトルへ戻る" data-act="home">${brand}</button><div class="flex"><span class="cash">${yen(G.money)}</span>${tools()}</div></header>${stored ? "" : "保存が無効。ブラウザの設定を確認してくれ。"}<main><div class="banner between"><div><h2>第 ${G.r} R　${grade(G.r) ? "G1　" : ""}${courses[P.c]}</h2>${weather[P.w]}　線路 ${track[P.w]}　${length(P.c) * 2} m ／ 2周　10編成</div>${G.result ? "" : btn(G.bets.length || G.top.length ? "発車する ▸" : "観戦する ▸", "go", "primary")}</div>`;
 }
 function num(n, fr = false) {
   let f = fr ? n : frame(n);
   return `<span class="num" style="--bg:${frames[f - 1]};--fg:${[1, 5, 8].includes(f) ? "#111" : "white"}">${n}</span>`;
 }
 function paddock() {
+  setMenu("paddock");
   P = G.list[G.i];
   M = market(G);
   rankPopularity(P, M);
@@ -485,6 +500,7 @@ function report() {
 }
 
 function results() {
+  setMenu(null);
   let { order, pays, paid } = G.result;
   app.innerHTML =
     head() +
@@ -744,6 +760,7 @@ function challenge(step) {
 function openJob(forceLast = false) {
   window.scrollTo(0, 0);
   job = assign(G, storage(), Math.floor(Math.random() * 0xffffffff), forceLast);
+  setMenu("paddock", !!job.last);
   distort(!!job.last);
   save();
   P = job.p;
@@ -796,6 +813,7 @@ function escaped() {
   toast("♥ ゴールイン　取得済みメッセージは保持されました");
 }
 function missionResults(order, natural) {
+  setMenu(null);
   lossImage = null;
   const won = order[0]?.n === job.client;
   const delta = bill(G, job, won),
@@ -1331,6 +1349,7 @@ async function prepareStart() {
 }
 
 function start(buffer, grand) {
+  setMenu(null);
   const generation = ++epoch;
   live = true;
   centerView();
@@ -1688,9 +1707,31 @@ document.addEventListener("keydown", (e) => {
     syncCameraHud();
   }
 });
+// Unlock inside the gesture, including taps on the title art on iOS.
+// Let the selected action choose its destination before starting a track.
+function wakeAudio() {
+  if (!audio) {
+    try {
+      audio = sound();
+    } catch {
+      return;
+    }
+    queueMicrotask(() => {
+      setMenu(menuScene, brokenMusic);
+      const button = document.querySelector(".musicSwitch");
+      if (button) button.outerHTML = musicButton();
+    });
+  }
+  audio.resume();
+}
+function unlockMenu(e) {
+  if (menuScene && !muted && !e.target.closest?.("[data-act]")) wakeAudio();
+}
+document.addEventListener("touchend", unlockMenu, { passive: true });
+document.addEventListener("keydown", unlockMenu);
 document.addEventListener("click", async (e) => {
   let b = e.target.closest("[data-act]");
-  if (!b) return;
+  if (!b) return unlockMenu(e);
   if (erasedElsewhere) {
     location.reload();
     return;
@@ -1698,12 +1739,9 @@ document.addEventListener("click", async (e) => {
   let [cmd, i, j] = b.dataset.act.split(" ");
   i = +i;
   j = +j;
-  if (!audio)
-    try {
-      audio = sound();
-    } catch {}
+  const firstTap = !audio;
   if (onTour || (mission?.cut && live)) return;
-  audio?.resume();
+  wakeAudio();
   if (dlg.open && admin.handle(cmd)) return;
   switch (cmd) {
     case "rescue":
@@ -1796,6 +1834,11 @@ document.addEventListener("click", async (e) => {
     case "home":
       audio?.stopCommentary();
       home();
+      break;
+    case "music":
+      bgm = firstTap || !bgm;
+      setMenu(menuScene, brokenMusic);
+      b.outerHTML = musicButton();
       break;
     case "mute":
       muted = !muted;
