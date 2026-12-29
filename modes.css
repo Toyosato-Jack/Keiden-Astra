@@ -2231,3 +2231,17 @@ dialog.jackpotFilm {
   #app>header .tools{gap:4px}
   .home header{padding-inline:10px;gap:5px}
 }
+
+.musicSettings {
+  padding: 14px 15px;
+  margin: 0 0 16px;
+  border: 1px solid #4ce4c340;
+  border-radius: 12px;
+  background: linear-gradient(115deg, #0a3039, #0a1829);
+}
+.musicSettings h3 { margin: 0 0 10px; font-size: 15px; }
+.musicSettings div { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.musicSettings button { min-height: 44px; padding: 8px 4px; }
+.musicSettings button[aria-pressed="true"] { background: #66ebce; color: #05252c; border-color: #b5ffee; }
+.musicSettings button[aria-pressed="true"]::before { content: "✓ "; }
+.musicSettings small { display:block; color: #badddf; margin-top: 9px; line-height: 1.5; }

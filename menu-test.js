@@ -21,7 +21,8 @@ try {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (msg) => {
-    if (msg.text().includes("Menu BGM unavailable")) errors.push(msg.text());
+    if (/Menu BGM unavailable|Using classic menu music/.test(msg.text()))
+      errors.push(msg.text());
   });
   const html = fs.readFileSync("index.html", "utf8");
   await p.route("**/*", (r) =>
@@ -46,12 +47,19 @@ try {
         for (let i = 0; i < a.length; i++) {
           power += a[i] * a[i];
           peak = Math.max(peak, Math.abs(a[i]), Math.abs(b[i]));
-          if (!a[i] && !b[i]) zeros++;
+          if (Math.abs(a[i]) + Math.abs(b[i]) < 0.00005) zeros++;
           if (Math.abs(a[i] - b[i]) > 0.08) stereo = true;
         }
+        const rms = Math.sqrt(power / a.length);
+        const studio = this.buffer.duration === 32;
         started.push({
-          scene: this.buffer.duration < 32 ? "title" : "paddock",
-          rms: Math.sqrt(power / a.length),
+          studio,
+          rms,
+          // Both studio cues run exactly 32 seconds. Compare their measured
+          // energy with the four reference masters rather than the current UI.
+          scene: (studio ? rms < 0.136 : this.buffer.duration < 32)
+            ? "title"
+            : "paddock",
           peak,
           stereo,
           broken: zeros > a.length * 0.05,
@@ -78,7 +86,7 @@ try {
       .locator('[data-act="' + act + '"]')
       .first()
       .tap();
-  async function playing(n, scene, broken = false) {
+  async function playing(n, scene, broken = false, studio = true) {
     await p
       .waitForFunction(
         (n) =>
@@ -104,7 +112,19 @@ try {
     const list = await p.evaluate(() => started);
     assert.equal(list.length, n);
     const v = list.at(-1);
-    assert.equal(v.scene, scene);
+    assert.equal(v.studio, studio, JSON.stringify(v));
+    assert.equal(v.scene, scene, JSON.stringify(v));
+    if (studio) {
+      const expected =
+        scene === "title"
+          ? broken
+            ? 0.1227
+            : 0.1286
+          : broken
+            ? 0.1456
+            : 0.1669;
+      assert.ok(Math.abs(v.rms - expected) < 0.0025, JSON.stringify(v));
+    }
     assert.equal(v.broken, broken);
     assert.ok(
       v.rms > 0.11 && v.rms < 0.34 && v.peak <= 1 && v.stereo && v.seam < 0.05,
@@ -180,6 +200,22 @@ try {
   await silent();
   await tap("next");
   await playing(8, "paddock");
+  await tap("help");
+  if (process.env.SHOTS)
+    await p.screenshot({ path: process.env.SHOTS + "/settings.png" });
+  await tap("soundtrack 1");
+  await playing(9, "paddock", false, false);
+  await p.reload();
+  await tap("music");
+  await playing(1, "title", false, false);
+  await tap("help");
+  assert.equal(
+    await p.locator('[data-act="soundtrack 1"]').getAttribute("aria-pressed"),
+    "true",
+  );
+  await tap("soundtrack 0");
+  await playing(2, "title");
+  await tap("close");
   const job = assign({}, null, 763, true);
   await p.evaluate((job) => {
     const g = JSON.parse(localStorage.keiden3);
@@ -192,8 +228,20 @@ try {
   const damagedTitle = await playing(1, "title", true);
   await tap("returnLast");
   const damagedTable = await playing(2, "paddock", true);
+  await tap("help");
+  await tap("soundtrack 1");
+  await playing(3, "paddock", true, false);
+  await tap("close");
   await tap("home");
-  await playing(3, "title", true);
+  await playing(4, "title", true, false);
+  await tap("returnLast");
+  await playing(5, "paddock", true, false);
+  await tap("help");
+  await tap("soundtrack 0");
+  await playing(6, "paddock", true);
+  await tap("close");
+  await tap("home");
+  await playing(7, "title", true);
   await p.evaluate(() => localStorage.removeItem("keiden3"));
   await p.reload();
   await tap("open");
@@ -210,7 +258,7 @@ try {
   console.log(
     "PASS",
     browser.browserType().name(),
-    "tap, mute, hide, results, next, Last Chance, reload, quick departure",
+    "4 studio masters, 4 classic loops, switch & persist, mute, hide, results, next, Last Chance, reload, quick departure",
     [title, table, damagedTitle, damagedTable].map((v) => [
       v.scene,
       v.broken,

@@ -570,12 +570,36 @@ export async function renderMenu(scene, last, valid = () => true) {
   return { left: l, right: r, rate };
 }
 
+// The four masters are exactly 16 bars at 120 BPM. Some WebKit decoders
+// retain the LAME encoder delay plus decoder latency and frame padding.
+async function decodeLoop(context, url) {
+  const bytes = await (await fetch(url)).arrayBuffer();
+  const Offline =
+    window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const decoder = Offline ? new Offline(2, 1, 48000) : context;
+  const decoded = await decoder.decodeAudioData(bytes);
+  const hz = decoded.sampleRate;
+  const length = 32 * hz;
+  const extra = decoded.length - length;
+  if (decoded.numberOfChannels !== 2 || extra < 0 || extra > hz * 0.065)
+    throw new Error("Unexpected menu loop format");
+  if (!extra) return decoded;
+  const start = Math.min(extra, Math.round(((576 + 529) * hz) / 48000));
+  const loop = context.createBuffer(2, length, hz);
+  for (let ch = 0; ch < 2; ch++)
+    loop
+      .getChannelData(ch)
+      .set(decoded.getChannelData(ch).subarray(start, start + length));
+  return loop;
+}
+
 // One deck in the existing Web Audio graph. Only retain the two arrangements
 // of the current mode. A late render must never start over the race fanfare.
-export function createMenuPlayer(context, output) {
+export function createMenuPlayer(context, output, recordings) {
   let bank = new Map();
   let scene = null,
     damaged = false,
+    classic = false,
     muted = false,
     preview = false;
   let selection = null,
@@ -595,6 +619,30 @@ export function createMenuPlayer(context, output) {
     source.stop(now + fade);
     current = null;
   }
+  async function prepare(target, ticket) {
+    const last = damaged;
+    if (!classic && recordings) {
+      try {
+        const buffer = await decodeLoop(
+          context,
+          recordings[target][Number(last)],
+        );
+        return { buffer, level: target === "title" ? 0.68 : 0.48 };
+      } catch (error) {
+        console.warn("Using classic menu music", error);
+      }
+    }
+    const valid = () => ticket === bank && selection === target;
+    const mix = valid() && (await renderMenu(target, last, valid));
+    if (!mix) {
+      ticket.delete(target);
+      return null;
+    }
+    const buffer = context.createBuffer(2, mix.left.length, mix.rate);
+    buffer.getChannelData(0).set(mix.left);
+    buffer.getChannelData(1).set(mix.right);
+    return { buffer, level: target === "title" ? 0.54 : 0.46 };
+  }
   async function refresh() {
     const target = muted || preview || document.hidden ? null : scene;
     if (target === selection) return;
@@ -602,29 +650,11 @@ export function createMenuPlayer(context, output) {
     stop(document.hidden ? 0 : target ? 0.19 : 0.055, !!scene && !target);
     if (!target) return;
     const ticket = bank;
-    if (!bank.has(target)) {
-      const generation = damaged;
-      bank.set(
-        target,
-        renderMenu(
-          target,
-          generation,
-          () => bank === ticket && selection === target,
-        ).then((mix) => {
-          if (!mix) {
-            ticket.delete(target);
-            return null;
-          }
-          const buffer = context.createBuffer(2, mix.left.length, mix.rate);
-          buffer.getChannelData(0).set(mix.left);
-          buffer.getChannelData(1).set(mix.right);
-          return buffer;
-        }),
-      );
-    }
+    if (!bank.has(target)) bank.set(target, prepare(target, ticket));
     try {
-      const buffer = await ticket.get(target);
-      if (!buffer || ticket !== bank || selection !== target || current) return;
+      const track = await ticket.get(target);
+      if (!track || ticket !== bank || selection !== target || current) return;
+      const { buffer, level } = track;
       const source = context.createBufferSource(),
         volume = context.createGain();
       source.loop = true;
@@ -633,10 +663,7 @@ export function createMenuPlayer(context, output) {
       volume.connect(output);
       const started = context.currentTime;
       volume.gain.setValueAtTime(0, started);
-      volume.gain.linearRampToValueAtTime(
-        target === "title" ? 0.54 : 0.46,
-        started + 0.12,
-      );
+      volume.gain.linearRampToValueAtTime(level, started + 0.12);
       source.onended = () => {
         source.disconnect();
         volume.disconnect();
@@ -651,11 +678,13 @@ export function createMenuPlayer(context, output) {
   }
   document.addEventListener("visibilitychange", refresh);
   return {
-    select(next, last = false) {
-      if (next !== scene || (next && damaged !== last)) offset = 0;
-      if (next && damaged !== last) {
+    select(next, last = false, useClassic = false) {
+      const changed = next && (damaged !== last || classic !== useClassic);
+      if (next !== scene || changed) offset = 0;
+      if (changed) {
         bank = new Map();
         damaged = last;
+        classic = useClassic;
         selection = null;
       }
       scene = next;

@@ -1,5 +1,9 @@
 import { createBroadcast } from "./broadcast.js";
 import { createMenuPlayer } from "./menu-music.js";
+import titleMusic from "./menu-title.mp3";
+import paddockMusic from "./menu-paddock.mp3";
+import lastTitleMusic from "./menu-title-last.mp3";
+import lastPaddockMusic from "./menu-paddock-last.mp3";
 import {
   chaosVoiceCues,
   firstTransient,
@@ -71,7 +75,10 @@ export function sound() {
   master.connect(effects);
   effects.connect(c.destination);
   const broadcast = createBroadcast(c, effects);
-  const menu = createMenuPlayer(c, master);
+  const menu = createMenuPlayer(c, master, {
+    title: [titleMusic, lastTitleMusic],
+    paddock: [paddockMusic, lastPaddockMusic],
+  });
   delay.delayTime.value = 0.19;
   delay.connect(echo);
   echo.connect(master);

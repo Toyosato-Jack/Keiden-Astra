@@ -72,6 +72,8 @@ export const staff = [
     "MUSIC",
     "音楽",
     "OpenAI Codex",
+    "Night Platform ／ Departure Board",
+    "・メニュー音源　OpenAI Sound",
     "Night Runner ／ Odds in Blue",
     "通常競走ファンファーレ",
     "GⅠ競走ファンファーレ",

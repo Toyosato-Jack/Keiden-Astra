@@ -186,10 +186,29 @@ if (!G) fresh();
 const brand =
   '<span class="brand"><svg viewBox="0 0 50 34" fill="#ff303b"><path d="M0 2h22L10 32H1L10 10H0zM25 2h12L24 15 36 32H22l-8-13zM39 2h11L33 17l-4-5z"/></svg>KEIDEN</span>';
 let menuScene = null, brokenMusic = false, bgm = true;
+const musicKey = "keiden.menuMusic";
+let classicMusic = false;
+try {
+  classicMusic = localStorage.getItem(musicKey) === "classic";
+} catch {}
 function setMenu(scene, broken = false) {
   menuScene = scene;
   brokenMusic = broken;
-  audio?.menu.select(bgm ? scene : null, broken);
+  audio?.menu.select(bgm ? scene : null, broken, classicMusic);
+}
+function musicSettings() {
+  if (!menuScene) return "";
+  return `<section class="musicSettings" aria-label="メニューBGM">
+    <h3>メニューBGM</h3>
+    <div><button data-act="soundtrack 0" aria-pressed="${!classicMusic}">新音源</button>
+    <button data-act="soundtrack 1" aria-pressed="${classicMusic}">従来曲</button></div>
+    <small aria-live="polite">${musicTitles()}</small>
+  </section>`;
+}
+function musicTitles() {
+  return classicMusic
+    ? "Night Runner ／ Odds in Blue"
+    : "Night Platform ／ Departure Board";
 }
 function musicButton() {
   if (!menuScene) return "";
@@ -257,6 +276,7 @@ function help() {
   const record = onTitle() ? readCollection(storage()) : null;
   modal(
     "<h2>競電の遊び方</h2>" +
+      musicSettings() +
       (record ? admin.markup(record) : "") +
       "<p>5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>" +
       (record ? archive(record, true) : ""),
@@ -1840,6 +1860,21 @@ document.addEventListener("click", async (e) => {
       setMenu(menuScene, brokenMusic);
       b.outerHTML = musicButton();
       break;
+    case "soundtrack": {
+      const panel = b.closest(".musicSettings");
+      if (!panel || !menuScene) break;
+      classicMusic = i === 1;
+      try {
+        localStorage.setItem(musicKey, classicMusic ? "classic" : "studio");
+      } catch {
+        toast("この端末では選曲を保存できません");
+      }
+      for (const option of panel.querySelectorAll("button"))
+        option.setAttribute("aria-pressed", String(option === b));
+      panel.querySelector("small").textContent = musicTitles();
+      setMenu(menuScene, brokenMusic);
+      break;
+    }
     case "mute":
       muted = !muted;
       audio?.mute(muted);
@@ -1852,6 +1887,7 @@ document.addEventListener("click", async (e) => {
           (job.last
             ? `<h2>LAST CHANS( ◠‿◠ )</h2><p>20周制。♥ は時速${lastSpeedKmh}kmで走り続け、入線すると次の依頼に移ります。約3周後から観客が暴走します。観客の攻撃を受けると2秒間発射不能、暴走観客は照準で選んで吹き飛ばせます。バレバレメーターは0固定。依頼車に命中すると、収集したメッセージを含む競電の全記録が消えます。</p>`
             : "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。襲撃回数と見たメッセージの番号だけが残る。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>") +
+            musicSettings() +
             "<small>実況・終幕の音声　VOICEVOX Nemo（男声1・2・3、女声1・2）</small>" +
             archive(readCollection(storage())),
         );
