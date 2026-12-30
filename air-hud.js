@@ -1,15 +1,15 @@
-import { protectedSpan, lossLimit, dodge, advanceFlight } from "./air-race.js";
+import { protectedSpan, lossLimit, speeds, dodge, advanceFlight } from "./air-race.js";
 import { locationName, FINISH } from "./rinkai.js";
 export const lines = ["事件は会議室で起きている！", "オダイバブリッジ、封鎖できません！"];
-export const rules =
-  '<div class="finalRules flightRules"><b>12.31　臨海副都心 G1 ／ 20往復</b><p>新橋 ⇄ 東ホール　全184 km。♥ は3,000 km/h、ほかは800〜2,000 km/h。橋では対向列車を待つ。橋の付近は刑事が射撃を阻止する。</p><p>順位表をタップしてヘリで追尾。左スティックの上下で自由飛行、左右で横移動。画面をドラッグして照準を調整し、構えて発射。赤い目が近づいたら横に避けるか「回避」を押せ。</p><p>依頼車への命中、またはヘリが30回被弾すると、メッセージを含む競電の全記録が消えます。♥ の20往復完了で次の依頼へ。</p><small>キーボード　WASD / 矢印で飛行　Spaceで回避　Fで構え　Enterで発射</small></div>';
+export const rules = `<div class="finalRules flightRules"><b>12.31　臨海副都心 G1 ／ 20往復</b><p>新橋 ⇄ 東ホール　全184 km。♥ は${speeds.idol.toLocaleString("ja-JP")} km/h、ほかは${speeds.min}〜${speeds.max} km/h。橋では対向列車を待つ。橋の付近は刑事が射撃を阻止する。</p><p>ヘリは新橋上空で待機。左スティックで自由飛行。順位表の編成をタップで追尾、再タップで解除。画面をドラッグして照準を調整し、構えて発射。赤い目が近づいたら横に避けるか「回避」を押せ。</p><p>依頼車への命中、またはヘリが30回被弾すると、メッセージを含む競電の全記録が消えます。♥ の20往復完了で次の依頼へ。</p><small>キーボード　WASD / 矢印で飛行　Spaceで回避　Fで構え　Enterで発射</small></div>`;
 const $ = (id) => document.getElementById(id);
 const text = (id, s) => {
   const e = $(id);
   if (e.textContent !== s) e.textContent = s;
 };
-export function resetFlight(f) {
-  f.free = false;
+export function resetFlight(f, selected) {
+  f.free = !selected;
+  if (f.free) return;
   f.side = f.bank = 0;
   f.axisX = f.axisY = 0;
 }
@@ -104,8 +104,9 @@ export function announce(f, clip, audio) {
   f.speaking = 3.2;
   audio?.airCall(clip);
 }
-export function flightHud(m, dt, x, cars, audio) {
+export function flightHud(m, dt, x, cars, audio, selected) {
   const f = m.flight;
+  if (!selected) f.free = true;
   f.speaking = Math.max(0, (f.speaking || 0) - dt);
   const { hit, shout, lost } = advanceFlight(f, m.started ? dt : 0, x);
   if (lost) return true;
@@ -116,7 +117,7 @@ export function flightHud(m, dt, x, cars, audio) {
   root.classList.toggle("airDamage", f.flash > 0);
   root.classList.toggle("officer", f.protect > 0);
   root.classList.toggle("intercepted", f.protect > 0 || f.wave.length > 0);
-  root.classList.toggle("manual", f.free || Math.abs(f.side) > 0.05);
+  root.classList.toggle("manual", !!selected && (f.free || Math.abs(f.side) > 0.05));
   $("radar").classList.toggle("blocked", locked);
   $("radar").style.setProperty("--here", (100 * Math.max(0, f.s)) / FINISH + "%");
   text("legNo", Math.floor(x.leg / 2) + 1 + " / 20 往復　" + (x.dir === 1 ? "往路 →" : "← 復路"));

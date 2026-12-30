@@ -7,7 +7,7 @@ export const legs = 40,
   halfTrain = 24.35;
 export const limits = [bridge[0] - 30, bridge[3] + 30];
 export const protectedSpan = (s) => s >= limits[0] && s <= limits[1];
-export const wetLanding = (s, z) => s > 270 && s < 1780 && Math.abs(z) > 11;
+export const speeds = { idol: 1000, min: 200, max: 500 };
 export const lossLimit = 30;
 export function specialJob(job, active) {
   // Keep the stored contract/seed intact. A new departure can fall on another day.
@@ -41,7 +41,9 @@ export function shuttleRace(cars, random) {
   const inBlock = (x) => x.s > west && x.s < east;
   for (const x of cars) {
     x.air = true;
-    x.kmh = x.express ? 3000 : 800 + Math.floor(random() * 1201);
+    x.kmh = x.express
+      ? speeds.idol
+      : speeds.min + Math.floor(random() * (speeds.max - speeds.min + 1));
     x.kick = 0;
     x.queued = 0;
     // The original course has four stops and the sprint has three.
@@ -51,7 +53,7 @@ export function shuttleRace(cars, random) {
   }
   function tick() {
     time += 0.05;
-    // Sub-step at 200 Hz so a 3000 km/h cab cannot tunnel past a signal.
+    // Sub-step at 200 Hz so a 1000 km/h cab cannot tunnel past a signal.
     for (let part = 0; part < 10; part++) {
       const active = cars.filter((x) => !x.out && !x.end);
       const crossing = active.find(inBlock);
@@ -91,12 +93,13 @@ export function shuttleRace(cars, random) {
               gap = dir * (front.s - rear.s);
             if (gap > 58) break;
             if (front.kick > 0 || Math.abs(front.lane - rear.lane) > 0.62) continue;
+            // Once the rear cab is clear, do not propagate a slowdown from
+            // the open racing lanes back into the single-track section.
+            const clear = dir > 0 ? rear.s >= east : rear.s <= west;
+            if (clear && rear.s > west - 65 && rear.s < east + 65) continue;
             const convoy =
-              front.waiting ||
-              inBlock(front) ||
-              inBlock(rear) ||
-              (front.s > west - 65 && front.s < east + 65) ||
-              (rear.s > west - 65 && rear.s < east + 65);
+              !clear &&
+              (front.waiting || inBlock(rear) || (front.s > west - 65 && front.s < east + 65));
             if (convoy) {
               const allowed = Math.max(0, gap - 53 + front.step);
               if (allowed < rear.step) {
@@ -178,7 +181,8 @@ export function flightState(random = Math.random) {
     keys: new Set(),
     s: 0,
     dir: 1,
-    free: false,
+    // The leader is used for timing, never as an implicit helicopter target.
+    free: true,
     next: 5 + random() * 3,
     wave: [],
     hits: 0,

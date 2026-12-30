@@ -8,7 +8,6 @@ import {
   legs,
   distance,
   protectedSpan,
-  wetLanding,
   flightState,
   advanceFlight,
   dodge,
@@ -30,9 +29,6 @@ assert.equal(locate(distance).s, 0);
 assert.equal(shotBlocked({ s: 1041 }, null), true);
 assert.equal(shotBlocked({ s: 1710 }, { s: 1650 }), true);
 assert.equal(shotBlocked({ s: 435 }, { s: 410 }), false);
-assert.ok(
-  wetLanding(385, -26) && wetLanding(1712, 23) && !wetLanding(1705, 0) && !wetLanding(2220, 26),
-);
 
 let queued = 0,
   bumps = 0,
@@ -45,11 +41,11 @@ for (let n = 1; n <= 12; n++) {
   const idol = sim.cars[job.idol - 1],
     legsSeen = new Set();
   for (let x of sim.cars) {
-    if (x === idol) assert.equal(x.kmh, 3000);
-    else assert.ok(800 <= x.kmh && x.kmh <= 2000);
+    if (x === idol) assert.equal(x.kmh, 1000);
+    else assert.ok(200 <= x.kmh && x.kmh <= 500);
   }
   const samples = animationState(sim);
-  while (!idol.end && sim.time < 650) {
+  while (!idol.end && sim.time < 3600) {
     samples.tick();
     legsSeen.add(idol.leg);
     const bridge = sim.cars.filter((x) => !x.out && x.s > 510 && x.s < 1690);
@@ -61,7 +57,7 @@ for (let n = 1; n <= 12; n++) {
       }
       if (x.kick > 0) assert.ok(!protectedSpan(x.s));
       if (!x.waiting && !x.kick && x === idol && bridge.length === 0 && x.s > 1900 && x.s < 3700)
-        assert.ok(Math.abs(x.vv * 3.6 - 3000) < 0.01);
+        assert.ok(Math.abs(x.vv * 3.6 - 1000) < 0.01);
     }
     if (sim.time > 15 && n === 3 && !sim.removed && bridge.length && bridge[0] !== idol) {
       bridge[0].out = true;
@@ -92,7 +88,12 @@ for (let j = 0; j < 10000 && heli.hits < 30; j++) {
 assert.equal(heli.hits, 30);
 assert.ok(heli.clock < 200);
 const pilot = flightState(() => 0.4);
-pilot.wave = [{ at: 0.18, side: 0 }];
+for (let i = 0; i < 50; i++) {
+  advanceFlight(pilot, 0.05, { s: i * 13.8, dir: 1 });
+  assert.ok(pilot.free);
+  assert.equal(pilot.s, 0);
+}
+pilot.wave = [{ at: pilot.clock + 0.18, side: 0 }];
 dodge(pilot);
 assert.equal(dodge(pilot), false);
 advanceFlight(pilot, 0.21, car);

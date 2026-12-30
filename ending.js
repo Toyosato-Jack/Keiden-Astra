@@ -174,7 +174,7 @@ export function newCut(type, now) {
   return cut;
 }
 // Prevent a suspended tab or a stalled GPU from jumping over the capture or any hit.
-export function advance(cut, now) {
+export function advance(cut, now, extraBeats = []) {
   if (cut.previous === null) cut.previous = now;
   const dt = Math.max(0, (now - cut.previous) / 1000);
   cut.previous = now;
@@ -192,6 +192,13 @@ export function advance(cut, now) {
   ]) {
     if (before < checkpoint && t + 1e-9 >= checkpoint) {
       t = checkpoint;
+      break;
+    }
+  }
+  // Keep the earliest extra impact even when a frame spans multiple contacts.
+  for (const at of extraBeats) {
+    if (before < at && t + 1e-9 >= at) {
+      t = at;
       break;
     }
   }

@@ -1,4 +1,4 @@
-import {wetLanding} from "./air-race.js";
+import { aisle, hallCut, hallBooks, throwPose } from "./air-finale.js";
 import { idolPoses, launchIdol } from "./idol-flight.js";
 import { furnace } from "./fire.js";
 import { finale, flightAt, impactAt, poolAt, smooth } from "./ending.js";
@@ -344,11 +344,14 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     cabin.add(o);
   }
   const crowd = Object.values(batches).filter((b) => b.mat === "people");
-  const eye = path(2, -3.08, 4.74).pos;
+  const hall = mission.flight ? path(aisle, -28.35 / 4.6, 4.14) : null;
+  const eye = hall?.pos ?? path(2, -3.08, 4.74).pos;
   const focus = eye.clone().add(V(-0.13, -1.62, 1.32));
   const { floor, shadow, pool } = landingSurface(focus);
   scene.add(floor);
-  const water=mission.flight?waterImpact(scene):null;
+  let books;
+  const axisY = V(0,1,0);
+  const hallOffset = (x,y,z) => V(x,y,z).applyAxisAngle(axisY, -(hall?.theta ?? 0));
   const people = new Set();
   for (const b of crowd) for (const part of b.items) people.add(part.person);
   for (const p of people) {
@@ -357,13 +360,13 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     const slot = row >= 6 ? row - 6 : row + 10;
     const phase = col * 73.1 + row * 127.37;
     const dx = col * 0.64 + (slot % 2) * 0.28 + Math.sin(phase) * 0.05;
-    p.destination = V(
+    p.destination = hallOffset(
       dx,
       -1.56 + slot * 0.28,
       -1.08 - slot * 0.7 - Math.abs(dx) * 0.12,
     );
     p.phase = phase;
-    p.crosses = p.foot.z > eye.z;
+    p.crosses = hall ? row >= 14 : p.foot.z > eye.z;
     p.delay = 0.11 * Math.abs(Math.sin(phase));
     p.offset = V();
     p.near = row >= 6 && row <= 10 && Math.abs(col) < 8;
@@ -526,12 +529,16 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
         if (p.near) {
           const reach = p.front && side === hit.side ? hit.reach : 0;
           shoulder.copy(p.foot).add(p.offset);
-          shoulder.x += side * 0.266;
-          shoulder.y += 1.365;
-          hand.copy(shoulder);
-          hand.x += side * (0.025 - 0.064 * s);
-          hand.y += -0.69 + s * (0.81 + 0.068 * Math.sin(p.phase + t * 9));
-          hand.z += s * (0.43 + 0.08 * Math.cos(p.phase + t * 6));
+          const windup = hall ? throwPose(p,side,t) : 0;
+          shoulder.add(shoulders[side]);
+          hand.set(
+            side * (0.025 - 0.064 * s),
+            -0.69 + s * (0.81 + 0.068 * Math.sin(p.phase + t * 9)),
+            s * (0.43 + 0.08 * Math.cos(p.phase + t * 6)),
+          );
+          if (windup) hand.lerp(releases[side],windup);
+          if (hall) hand.applyAxisAngle(vertical,-hall.theta);
+          hand.add(shoulder);
           hand.lerp(eyeTarget(side), reach);
           if (it.hand) {
             array[o] = hand.x + it.detail[0];
@@ -558,8 +565,10 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       b.mesh.instanceMatrix.needsUpdate = true;
     }
   }
-  const leftHit = eye.clone().add(V(-0.028, -0.016, -0.254));
-  const rightHit = eye.clone().add(V(0.028, -0.016, -0.254));
+  const releases = {[-1]: V(-.124,.475,.39),[1]:V(.124,.475,.39)};
+  const shoulders = {[-1]:hallOffset(-0.266,1.365,0),[1]:hallOffset(0.266,1.365,0)};
+  const leftHit = eye.clone().add(hallOffset(-0.028, -0.016, -0.254));
+  const rightHit = eye.clone().add(hallOffset(0.028, -0.016, -0.254));
   function eyeTarget(side) {
     return side === -1 ? leftHit : rightHit;
   }
@@ -593,16 +602,6 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
           for (const it of items) b.mesh.setMatrixAt(it.i, it.m);
           b.mesh.instanceMatrix.needsUpdate = true;
         }
-      if(mission.flight){
-        // Land beyond the outer rail in the direction of the airborne camera.
-        const side=mission.flight.bank<-.78?-actor.x.dir:actor.x.dir;
-        const at=actor.x.s+actor.x.dir*18;
-        const z=(at>=3980?29:at>270&&at<1780?26:12.3)*side;
-        cut.water=wetLanding(at,z);
-        focus.copy(path(at,z/4.6,cut.water?-25:at>3980?.77:-.39).pos);
-        floor.position.copy(focus);
-        eye.copy(focus).add(V(-.13,1.62,-1.32));
-      }
       looseShoes = launchIdol(poses, down, scene, shadow);
       blasts.push(burst(scene, cam, texture, origin));
       thrown = true;
@@ -616,23 +615,27 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     const portrait = cam.aspect < 0.91;
     down.visible = true;
     floor.visible = true;
-    const incoming = direction.subVectors(origin, focus).setY(0).normalize();
-    if(cut.water){
-      const impact=finale.contacts[0],age=Math.max(0,t-impact);
-      const v=clamp((t-finale.blast)/(impact-finale.blast));
-      floor.visible=false;down.visible=age<3.1;
-      down.position.copy(origin).lerp(focus,v);
-      down.position.y=origin.y+(focus.y-origin.y)*v*v+flight.lift*1.4-age*1.35;
-      down.rotation.set(flight.roll-age*.3,-v*.85,flight.pitch-.15-age*.47,"YXZ");
-      looseShoes.update(t,origin,focus,incoming,flight,-v*.85,cut.reduced);
-      water.draw(focus,age);
+    if (hall && t < hallCut) {
+      // Follow the initial flight above the original train, even over the bay.
+      // Stay close enough to see the actor instead of crossing kilometres of scenery.
+      floor.visible = false;
+      const side = actor.x.dir;
+      const to = origin.clone().add(V(3*side,0,14*side));
+      const incoming = direction.subVectors(origin,to).normalize();
+      down.position.copy(origin).lerp(to,u).addScaledVector(incoming,flight.remaining);
+      down.position.y += flight.lift;
+      down.rotation.set(flight.roll,.19-.45*u,flight.pitch,"YXZ");
+      looseShoes.update(t,origin,to,incoming,flight,down.rotation.y,cut.reduced);
       target.copy(down.position);
-      target.y=Math.max(focus.y,target.y);
-      pos.copy(target).addScaledVector(incoming,-6.4+v*3.25);
-      pos.y+=2.4;pos.z+=.92;
-      fill.position.copy(pos);fill.intensity=1.8;
+      pos.copy(target).add(V(.8,1.65,side*(portrait?5.8:4.2)));
+      fill.position.copy(pos);
+      fill.intensity=2;
       return;
     }
+    // Cut to the same point on the arc above a solid tread in the East Hall.
+    // Every approach now shares the four contact frames and the final resting pose.
+    if (hall) origin.copy(focus).add(V(2.5,0,14));
+    const incoming = direction.subVectors(origin, focus).setY(0).normalize();
     down.position
       .copy(origin)
       .lerp(focus, u)
@@ -676,15 +679,17 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     target.y += 0.12 * u;
     target.z += (0.06 - 0.12 * wide) * u;
     const hit = impactAt(t);
-    if (!mission.flight && t >= finale.turn) {
-      const yaw = 0.094 + pivot * (Math.PI - 0.094);
+    if (t >= finale.turn) {
+      const yaw = 0.094 + pivot * (Math.PI + (hall?.theta ?? 0) - 0.094);
       const slope = (1.5 + rise - dolly * drift) / (1.38 - 0.12 * wide);
       target
         .copy(pos)
         .add(V(-Math.sin(yaw), -slope * (1 - pivot), Math.cos(yaw)));
     }
-    if (!mission.flight && t >= finale.rush) {
+    if (t >= finale.rush) {
+      if (hall) books ??= hallBooks(scene,people,eye,hall.theta);
       rush(t, hit);
+      books?.draw(t, cut.reduced);
       if (!cut.reduced) {
         pos.z += 0.139 * hit.recoil;
         pos.x -= 0.066 * hit.side * hit.recoil;
@@ -716,7 +721,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       blasts = blasts.filter((f) => f(now / 1000));
     },
     dispose() {
-      water?.dispose();
+      books?.dispose();
       looseShoes?.dispose();
       inferno?.dispose();
       texture.dispose();
@@ -734,30 +739,4 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       block.dispose();
     },
   };
-}
-
-function waterImpact(scene){
- const group=new T.Group();scene.add(group);
- const white=new T.MeshBasicMaterial({color:0xd7ffff,transparent:true,opacity:.85,side:T.DoubleSide,depthWrite:false});
- const drops=new T.InstancedMesh(new T.SphereGeometry(1,6,5),white,144);
- const o=new T.Object3D();
- drops.frustumCulled=false;
- const rings=Array.from({length:4},()=>{
-   const r=new T.Mesh(new T.RingGeometry(.956,1,64),white);
-   r.rotation.x=-Math.PI/2;group.add(r);return r;
- });
- group.add(drops);group.visible=false;
- return {draw(p,t){
-    group.visible=t>0&&t<4.2;
-    if(!group.visible)return;
-    group.position.copy(p);white.opacity=.97*(1-smooth((t-.8)/3.4));
-    rings.forEach((r,i)=>{r.position.y=.042+i*.01;r.scale.setScalar(Math.max(.01,.4+t*2.5-.48*i))});
-    drops.visible=t<1.52;
-    for(let i=0;i<144&&drops.visible;i++){
-      const u=t*(.9+i%9*.04),a=i*2.4,k=.26+u*(1.3+.26*(i%10));
-      o.position.set(Math.cos(a)*k,u*(2.55+i%7*.82-5.1*u),Math.sin(a)*k);
-      o.scale.set(.038,.069+.019*(i%8),.038);o.updateMatrix();drops.setMatrixAt(i,o.matrix);
-    }
-    drops.instanceMatrix.needsUpdate=true;
- },dispose(){white.dispose()}};
 }

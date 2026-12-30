@@ -6,6 +6,8 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { idolPoses } from "./idol-flight.js";
 import { assign } from "./last.js";
+import { finale } from "./ending.js";
+import { bookTimes } from "./air-finale.js";
 import { FINISH } from "./rinkai.js";
 const src = fs
   .readFileSync("app.js", "utf8")
@@ -89,7 +91,10 @@ try {
     await p.evaluate((ms) => jump(window.ms + ms), ms);
     assert.deepEqual(errors, []);
   };
-  assert.match(await p.locator(".flightRules").innerText(), /20往復/);
+  assert.match(
+    await p.locator(".flightRules").innerText(),
+    /20往復[\s\S]*1,000 km\/h、ほかは200〜500 km\/h/,
+  );
   await shot("paddock");
   await click("help");
   assert.match(await p.locator("dialog").innerText(), /20往復/);
@@ -105,7 +110,28 @@ try {
   assert.ok(await p.evaluate(() => testRace.mission.started));
   assert.equal(await p.locator(".riot").count(), 0);
   assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  assert.match(await p.locator("#range").innerText(), /自由飛行/);
   await shot("helicopter");
+  for (let i = 0; i < 3; i++) await step(460);
+  // The leader has left Shimbashi, but no tracking request has been made.
+  assert.ok(await p.evaluate(() => testRace.S.rank()[0].s > 200));
+  const isIdle = () =>
+    p.evaluate(() => testRace.mission.flight.free && testRace.mission.flight.s === 0);
+  assert.ok(await isIdle());
+  assert.ok(await p.locator(".attach").isHidden());
+  await p.keyboard.press("r");
+  await step(10);
+  assert.ok(await isIdle());
+  await click("follow " + job.idol);
+  await step(20);
+  const held = await p.evaluate(() => testRace.mission.flight.s);
+  assert.ok(held > 100);
+  await click("follow " + job.idol);
+  await step(140);
+  assert.ok(
+    await p.evaluate((s) => testRace.mission.flight.free && testRace.mission.flight.s === s, held),
+  );
+  await shot("released");
   console.log("mobile HUD and helicopter");
   const move = async (n, d) => {
     await p.evaluate(
@@ -161,7 +187,9 @@ try {
   await move(job.idol, 4544);
   await shot("hall");
   console.log("bridge, evade, free flight, hall");
-  await p.setViewportSize({ width: 620, height: 580 });
+  await p.setViewportSize(
+    process.env.PORTRAIT ? { width: 390, height: 844 } : { width: 844, height: 470 },
+  );
   const kind = process.env.FLIGHT_END || "client";
   if (kind === "escape") {
     await move(job.idol, 40 * FINISH - 12);
@@ -199,20 +227,70 @@ try {
       }
     } else {
       assert.equal(await p.evaluate(() => testRace.mission.cut?.type), "idol");
-      for (const [label, t] of [
-        ["driver", 0.86],
-        ["flight", 4.2],
-        ["touch", 6.65],
-        ["final", 8.3],
-      ]) {
+      const at = async (t, label) => {
         await p.evaluate((t) => {
           testRace.mission.cut.t = t;
           testRace.mission.cut.previous = null;
         }, t);
         await step();
-        await shot(kind + "-" + label);
+        if (label) await shot(kind + "-" + label);
+      };
+      for (const [label, t] of [
+        ["driver", 0.86],
+        ["launch", 3.55],
+        ["flight", 4.6],
+        ["touch", finale.contacts[0]],
+        ["bounce", 7.14],
+        ["final", finale.landing],
+        ["rest", finale.turn - 0.02],
+        ["turn", finale.rush],
+        ["rush", finale.rush + 0.65],
+        ["throw", bookTimes[0] - 0.088],
+      ])
+        await at(t, label);
+      const lens = p.locator("#horror canvas.inkLens");
+      await lens.waitFor({ state: "attached" });
+      const painted = () =>
+        lens.evaluate((e) =>
+          e
+            .getContext("2d")
+            .getImageData(0, 0, e.width, e.height)
+            .data.some((v) => v !== 0),
+        );
+      assert.equal(await painted(), false);
+      const impacts = [...bookTimes, ...finale.strikes].sort((a, b) => a - b);
+      let punches = 0,
+        books = 0;
+      for (const when of impacts) {
+        // Even if the browser skips half a second, no direct contact can be skipped.
+        await step(600);
+        assert.equal(await p.evaluate(() => testRace.mission.cut.t), when);
+        if (bookTimes.includes(when)) {
+          assert.equal(Number(await p.locator("#horror").getAttribute("data-books")), ++books);
+        } else {
+          assert.equal(Number(await p.locator("#horror").getAttribute("data-hits")), ++punches);
+        }
+        if (books === 1 && !punches) {
+          assert.ok(await painted());
+          await step(100);
+          await shot(kind + "-splat");
+        }
+        if (when === finale.strikes[0]) await shot(kind + "-punch");
+        if (when === finale.strikes[1] || when === bookTimes[4])
+          await shot(kind + "-attack" + books);
       }
-      assert.equal(await p.evaluate(() => testRace.mission.cut.water), kind === "water");
+      assert.equal(books, 9);
+      assert.equal(punches, 4);
+      assert.equal(await p.evaluate(() => testRace.mission.cut.water), undefined);
+      await step(350);
+      await step(670);
+      await shot(kind + "-fade");
+      await step(910);
+      assert.equal(await p.locator(".fadeOut").evaluate((e) => getComputedStyle(e).opacity), "1");
+      await shot(kind + "-black");
+      await step(620);
+      await p.locator("#cinematic").waitFor({ state: "attached", timeout: 15000 });
+      assert.equal(await p.locator("#horror").count(), 0);
     }
     assert.deepEqual(errors, []);
     console.log("PASS", kind);

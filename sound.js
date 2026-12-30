@@ -343,7 +343,12 @@ export function sound() {
       blade.connect(low).connect(rumble).connect(master);
       blade.start();chop.start();rotors=[blade,chop];
     },
-    splash(){note(0,1.85,.42);note(86,.7,.23,.04,26)},
+    paperHit() {
+      note(0,.085,.31);
+      note(192,.19,.25,0,58);
+      note(0,.064,.14,.038);
+      note(0,.077,.07,.081);
+    },
     impactAir(){note(124,.15,.16,0,43);note(0,.14,.099)},
     swoop(){note(320,.3,.054,0,87);note(0,.35,.053)},
     preparePayout() {

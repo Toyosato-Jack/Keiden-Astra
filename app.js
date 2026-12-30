@@ -1,3 +1,4 @@
+import { bookTimes, sprayLens } from "./air-finale.js";
 import { flightState, shotBlocked, specialJob } from "./air-race.js";
 import { installFlight, flightHud, resetFlight, announce, rules as airRules } from "./air-hud.js";
 import { circuitFor, circuitLine, circuitPlace } from "./bay-courses.js";
@@ -1340,7 +1341,7 @@ function idolScene(cut, sceneState, acc) {
     cut.previous = null;
     return;
   }
-  const t = advance(cut, performance.now());
+  const t = advance(cut, performance.now(), mission.flight ? bookTimes : undefined);
   if (t >= finale.end) {
     void finishIdol(cut);
     return;
@@ -1352,12 +1353,11 @@ function idolScene(cut, sceneState, acc) {
     syncScream(cut);
   }
   const contact = finale.contacts.indexOf(t);
-  if(cut.water && contact===0)audio?.splash();
-  if (contact >= 0 && !cut.water) {
+  if (contact >= 0) {
     if (!contact) syncScream(cut);
     audio?.bounce(contact);
   }
-  if (t >= finale.landing && t < finale.turn && !cut.water) {
+  if (t >= finale.landing && t < finale.turn) {
     if (!cut.pictures && !lossImage && t >= finale.photo) {
       lossImage = makeShareImage(photograph(canvas, job.r), "idol", job.r);
     }
@@ -1365,12 +1365,6 @@ function idolScene(cut, sceneState, acc) {
       audio?.pulse();
       cut.pulse = t + 0.99 - 0.24 * ((t - finale.landing) / 20);
     }
-  }
-  if(mission.flight){
-    const start=cut.water?11.2:finale.turn;
-    if(t>=start)$("horror").style.setProperty("--black",smooth((t-start)/1.5));
-    if(t>=start+1.85)void finishIdol(cut);
-    return;
   }
   if (t === finale.turn) audio?.fear();
   const { count, recoil } = impactAt(t);
@@ -1388,6 +1382,17 @@ function idolScene(cut, sceneState, acc) {
         ],
         { duration: 330 },
       );
+  }
+  if (mission.flight && t >= finale.rush) {
+    const host = $("horror");
+    cut.spray ??= sprayLens(host);
+    cut.spray(t, cut.reduced);
+    const index = bookTimes.indexOf(t);
+    if (index >= 0 && index >= (cut.books ?? 0)) {
+      cut.books = index + 1;
+      host.dataset.books = cut.books;
+      audio?.paperHit();
+    }
   }
   if (count) {
     const strength =
@@ -1588,7 +1593,7 @@ function start(buffer, grand) {
     let loc;
     if(mission?.flight&&!onTour){
       const camTrain=sceneState.cars[x.n-1];
-      if(flightHud(mission,dt,camTrain,sceneState.cars,audio)){
+      if(flightHud(mission,dt,camTrain,sceneState.cars,audio,selected)){
         collapseStart(now);
         requestAnimationFrame(loop);return;
       }
@@ -1938,7 +1943,10 @@ document.addEventListener("click", async (e) => {
       darkShare();
       break;
     case "attach":
-      if(mission?.flight){resetFlight(mission.flight);centerView()}
+      if (mission?.flight && selected) {
+        resetFlight(mission.flight, selected);
+        centerView();
+      }
       break;
     case "cover":
       if(mission?.flight){
@@ -2198,7 +2206,10 @@ document.addEventListener("click", async (e) => {
     case "follow":
       if (S.cars[i - 1].out) break;
       selected = selected === i ? 0 : i;
-      if(mission?.flight){resetFlight(mission.flight);centerView()}
+      if (mission?.flight) {
+        resetFlight(mission.flight, selected);
+        centerView();
+      }
       break;
     case "speed":
       speed = i;

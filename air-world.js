@@ -222,7 +222,8 @@ export function airScene(scene, cam, path, mission, stage) {
         collapse(now, cut, x, pos, target);
         return;
       }
-      if (!rig.visible) return;
+      // Hold the shot until the driver's close-up takes over.
+      if (!rig.visible && !(cut?.type === "idol" && !cut.directing)) return;
       const center = f.free ? f.s : x.s;
       const lane = f.free ? 0 : airLane(x, center);
       const strafe = f.bank;

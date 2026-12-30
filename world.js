@@ -1,3 +1,4 @@
+import { aisle, fanDetails, hallCut } from "./air-finale.js";
 import {airScene} from "./air-world.js";
 import { circuitFor } from "./bay-courses.js";
 import { circuitPath, buildCircuit, circuitCamera } from "./bay-circuits-world.js";
@@ -622,6 +623,12 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     lid.quadraticCurveTo(-0.5, -0.34, -0.5, -0.18);
     closedEye = new T.ShapeGeometry(lid, 7);
   }
+  if (mission?.flight) {
+    // The centre aisle is kept clear for the landing and the camera pan.
+    put(aisle,-39.2/4.6,8.5,[9,1.46,.16],white,
+      label("東京ビッグサイト  /  東 4", "#0a284e","#f6fcff"));
+    put(aisle,-39.18/4.6,7.64,[9,.15,.17],0x2fdcf2,"lit");
+  }
   for (let i = 0; i < 2600; i++) {
     let row = (i / 170) | 0,
       l = row < 14 ? -2.16 - row * 0.23 : 2.48 + (row - 14) * 0.33,
@@ -639,6 +646,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         l = 6 + (row - 14) * .33;
       }
     }
+    if (mission?.flight && row < 6 && Math.abs(d-aisle)<3.45) continue;
     if (
       row >= (mission ? 1 : 3) &&
       row <= 5 &&
@@ -693,6 +701,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         );
       face(0, 1.532, 0.179, [0.25, 0.15, 1], 0x3c0718, grin);
       face(0, 1.54, 0.183, [0.218, 0.088, 1], 0xfff9cf, grin);
+      if (mission.flight && closeup) fanDetails(i, face, box, ball);
     } else if (closeup) {
       for (let z of [-1, 1])
         put(
@@ -1195,7 +1204,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     winterSurface(winterOn);
     const cut = mission?.cut;
     const collapseAge = flight && cut?.type === "collapse" ? (now-cut.startedAt)/1000 : -1;
-    const airCenter = flight ? (collapseAge>=1.54 ? 3370 : cut ? x.s : flight.s) : 0;
+    const inHall = flight && cut?.type === "idol" && cut.t >= hallCut;
+    const airCenter = inHall ? aisle : flight ? (collapseAge>=1.54 ? 3370 : cut ? x.s : flight.s) : 0;
     const film = cut?.type === "idol" ? sceneTime(cut.t) : 0;
     let t = S.time + film,
       u = (((x.d / L) % 1) + 1) % 1,
@@ -1224,7 +1234,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       clipMesh.instanceMatrix.needsUpdate = true;
     }
     clock.value = flight?t*1.85:t;
-    cheer.value = flight?1:mission?.cut
+    cheer.value = flight && !cut ? 1 : mission?.cut
       ? 0
       : +S.cars.some((a) => !a.out && a.d > distance - 140);
     for (let { x: a, j, car } of dyn) {
@@ -1441,7 +1451,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     dome.position.copy(pos);
     sun.position.copy(p.pos).add(V(52, 77, 38));
     sun.target.position.copy(p.pos);
-    sun.intensity = tun ? 0.04 : circuit ? circuit.sun : bay ? (x.d>4170 ? .56 : 1.28) : w ? 1.1 : night ? 1.33 : 2.6;
+    sun.intensity = tun ? 0.04 : circuit ? circuit.sun : bay ? ((flight ? airCenter : x.d)>4170 ? .56 : 1.28) : w ? 1.1 : night ? 1.33 : 2.6;
     scene.environmentIntensity = tun ? 0.135 : night ? 0.83 : 0.97;
     if (winterOn) sun.intensity *= heavySnow ? 0.52 : 0.8;
     waterfront?.draw(t,pos,flight?airCenter:mode===6?L:x.d,
@@ -1505,7 +1515,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         b.mesh.visible = false;
         continue;
       }
-      if (!flight&&mission?.cut?.directing && b.mat === "people") {
+      if ((!flight || inHall) && cut?.directing && b.mat === "people") {
         b.mesh.visible = true;
         continue;
       }
