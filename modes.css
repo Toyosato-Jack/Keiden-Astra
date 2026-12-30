@@ -2299,3 +2299,93 @@ dialog.jackpotFilm {
   .circuitCard strong {font-size:clamp(12px,3.5vw,16px)}
   .circuitCard small {letter-spacing:.08em}
 }
+
+/* 12.31 / aerial pursuit. Centre of the canvas stays free for aiming. */
+.airMission {--safe:max(9px,env(safe-area-inset-bottom)); --mint:#74ffe6}
+.airMission button{touch-action:manipulation;pointer-events:auto}
+.airMission .weapons,.airMission .controls,.airMission #watch,.airMission .metrics,.airMission .board,#radar{
+ background:linear-gradient(120deg,#041527f2,#05131fdb);border:1px solid #8bd6ec5c;border-radius:8px;
+ box-shadow:inset 0 1px 0 #fff1,0 5px 16px #00142552
+}
+.airMission .evade{color:#041621;background:var(--mint);border:none;font-weight:900}
+.airMission .evade:disabled{color:#9ae6e5;background:#143443;opacity:.88}
+
+.airMission .board button{min-height:22px}
+.airMission .metrics{font-size:12px;line-height:1.5}
+.airMission .controls,.airMission .weapons{bottom:var(--safe)}
+.airMission .weapons{left:calc(2% + 132px)}
+.airMission .caption{bottom:calc(var(--safe) + 63px);max-width:68%;width:max-content;min-width:0}
+.airMission .caption:empty{display:none}
+#radar{position:absolute;top:2%;left:50%;transform:translateX(-50%);width:min(43vw,495px);padding:11px 15px;--bar:#53dac1}
+#radar.blocked{--bar:#ffc14a}
+.skyHead{font-size:12px;color:#b5cbd5;display:flex;align-items:center;justify-content:space-between;line-height:1.5}
+.skyHead b,#flightPlace{color:var(--bar)}
+#legNo{font-weight:900;color:#fff}
+.skyLine{position:relative;margin:12px 2px;height:4px;background:#3d5565;border-radius:6px}
+.skyLine>i{position:absolute;inset:0 auto 0 11.087%;width:25.65%;background:repeating-linear-gradient(125deg,#d4962d 0 4px,#926223 4px 8px)}
+.skyLine em{position:absolute;left:var(--here);width:0;height:0;border:5px solid transparent;border-top:6px solid white;transform:translate(-50%,-9px)}
+#fleetMarks i{position:absolute;width:5px;height:5px;border-radius:50%;background:#a8cbe6;transform:translate(-50%,0)}
+#fleetMarks .idol,#fleetMarks .client{width:9px;height:9px;top:-2px;z-index:1;background:#f73d89;box-shadow:0 0 7px #ff528e}
+#fleetMarks .client{background:#ffd767;box-shadow:0 0 6px #ffc843}
+#stick,.airMission .attach{position:absolute;left:2%;bottom:var(--safe);touch-action:none;pointer-events:auto}
+#stick{display:grid;place-items:center;width:110px;height:110px;border:1px solid #9edaff99;border-radius:50%;box-shadow:0 0 0 5px #0a152468,inset 0 0 20px #102535a6;background:radial-gradient(circle,#74ffe633 0 46%,#08132282 47%),linear-gradient(90deg,transparent 49%,#a2ebfa94 49% 51%,transparent 51%),linear-gradient(transparent 49%,#a2ebfa94 49% 51%,transparent 51%)}
+#stick i{width:38%;height:38%;border-radius:50%;background:radial-gradient(circle at 35% 28%,#dcfff4,#8aebed 25%,#266784 85%);border:1px solid #efffff;box-shadow:0 3px 10px #0329379c}
+.airMission .attach{bottom:calc(var(--safe) + 124px);font-size:12px;display:none}
+.airMission.manual .attach{display:block}
+#airWarn{position:absolute;top:32%;left:50%;transform:translateX(-50%);letter-spacing:.04em;font-size:clamp(12px,1.5vw,19px);color:white;font-weight:900;padding:6px 13px;background:#9e1428ec;border:1px solid #ff9494;border-radius:5px;white-space:nowrap}
+#airWarn.clear{background:#09675b;border-color:var(--mint)}
+#airWarn:empty{display:none}
+.airDamage{box-shadow:inset 0 0 16vmin #ea002d}
+@media(max-width:1000px){
+ .airMission .weapons,.airMission .controls{left:auto;right:2%;translate:none;transform:none;gap:3px;width:max-content;bottom:var(--safe);padding:4px}
+ .airMission .weapons{bottom:calc(var(--safe) + 50px)}
+ .airMission .caption{bottom:calc(var(--safe) + 108px);font-size:12px;max-width:93%;padding:7px 10px}
+ .airMission #watch{width:157px}
+ .airMission .weapons button,.airMission .controls button{height:37px;padding:4px 9px;font-size:12px;min-width:32px}
+ .airMission #stick{width:86px;height:86px}
+ .airMission .attach{bottom:calc(var(--safe) + 104px);padding:7px}
+ .airMission.manual .caption{max-width:64%;left:auto;right:2%;transform:none}
+ .airMission .board{width:86px}
+ .airMission .board button{min-height:21px;padding:1.5px}
+ .airMission .board button b{display:none}
+ .airMission .metrics{font-size:11px;line-height:1.35}
+ #radar{width:43vw;padding:7px 10px}
+}
+@media(max-width:690px) and (orientation:portrait){
+ #radar{left:50%;top:auto;bottom:calc(var(--safe) + 149px);width:94vw}
+ .skyHead{font-size:10px}
+ .skyLine{margin:9px 4px}
+ .airMission #readout{top:calc(50% + 7vmin);font-size:11px}
+ 
+ #airWarn{top:36%;font-size:12px}
+}
+@media(max-width:380px){
+ .airMission .weapons button{padding:4px 6px;min-width:29px;font-size:11px}
+ .airMission #stick{width:72px;height:72px}
+}
+@media(max-height:535px) and (orientation:landscape){
+ .airMission .board{width:153px}
+ #radar{width:39vw;top:6px}
+ .skyHead{font-size:10px}
+ .airMission #watch{top:134px;width:145px;padding:5px}
+ .airMission .caption,.airMission.manual .caption{left:45%;right:auto;transform:translateX(-50%);max-width:38%;bottom:var(--safe)}
+ .airMission #readout{top:61%}
+ #airWarn{top:24%}
+ .airMission .weapons button,.airMission .controls button{height:28px}
+ .airMission .weapons{bottom:calc(var(--safe) + 42px)}
+}
+@media(max-height:660px) and (orientation:portrait){
+ #radar{bottom:calc(var(--safe) + 139px);padding:4px 10px}
+ .airMission .board{top:6px}
+ #airWarn{top:39%}
+}
+
+.airMission.intercepted #optic {opacity:.15}
+.airMission.intercepted #readout {display:none}
+.airMission #watch {top:177px}
+@media(max-width:1000px) { .airMission #watch{top:163px} }
+@media(max-height:535px) and (orientation:landscape){.airMission #watch{top:143px}.airMission #watch .level{margin:4px 0}}
+
+.airMission.officer #airWarn{top:60%}
+.wipeAir{position:fixed;inset:0;opacity:0;background:#000;pointer-events:none}
+@media(max-height:520px){.airMission.officer #airWarn{top:58%}}

@@ -1,3 +1,5 @@
+import { flightState, shotBlocked, specialJob } from "./air-race.js";
+import { installFlight, flightHud, resetFlight, announce, rules as airRules } from "./air-hud.js";
 import { circuitFor, circuitLine, circuitPlace } from "./bay-courses.js";
 import {
   RINKAI, rinkaiActive, rinkaiOverride, setRinkaiOverride,
@@ -837,7 +839,7 @@ function challenge(step) {
 }
 function openJob(forceLast = false) {
   window.scrollTo(0, 0);
-  job = assign(G, storage(), Math.floor(Math.random() * 0xffffffff), forceLast);
+  job = specialJob(assign(G, storage(), Math.floor(Math.random() * 0xffffffff), forceLast),rinkaiActive());
   setMenu("paddock", !!job.last);
   distort(!!job.last);
   save();
@@ -853,7 +855,7 @@ function openJob(forceLast = false) {
     job.r +
     "R　" +
     courses[P.c] +
-    (job.last
+    (P.air ? ' <span class="lastGrade">G1 ／ 20往復</span>' : job.last
       ? ' <span class="lastGrade">G1 ／ 20周</span>'
       : grade(job.r)
         ? "　G1"
@@ -976,6 +978,7 @@ function missionHud() {
   hud.classList.add("nightOps");
   $("cam").selectedIndex = 6;
   hud.insertAdjacentHTML("beforeend", aimUI(job, btn, num));
+  if(mission.flight) installFlight(hud,mission.flight,btn);
   for (const a of ["aim", "cover"]) act(a).disabled = false;
 }
 function controls() {
@@ -983,7 +986,7 @@ function controls() {
   if (!m || m.cut) return;
   act("aim").disabled = m.hidden;
   act("aim").textContent = m.aim ? "下ろす" : "構える";
-  act("cover").textContent = m.hidden ? "出る" : "隠れる";
+  act("cover").textContent = m.flight ? "回避" : m.hidden ? "出る" : "隠れる";
   const wait = disabledUntil(m, performance.now());
   act("fire").disabled = !m.aim || m.hidden || !m.started || wait > 0;
   act("fire").textContent =
@@ -1009,7 +1012,7 @@ function updateRisk(dt) {
         : "照準内に車両なし";
   if ($("readout").textContent !== readout) $("readout").textContent = readout;
   $("readout").className = sight ? "locked" : "";
-  if (!m.started) return;
+  if (!m.started || m.flight) return;
   if (m.last && (m.stunnedUntil || m.wasStunned)) {
     const wait = disabledUntil(m, performance.now());
     if (wait || m.wasStunned) controls();
@@ -1019,6 +1022,27 @@ function updateRisk(dt) {
   $("risk").textContent = Math.floor(m.level) + "%";
   $("riskfill").style.width = m.level + "%";
   if (m.level >= 100) lose("police");
+}
+function collapseStart(now,point) {
+    if(mission.cut)return;
+    mission.cut = newCut("collapse", now);
+    if(mission.flight){
+      mission.cut.point=point?.clone();
+      mission.cut.directing=true;
+      mission.flight.cleanup?.();
+    }
+    lossImage = null;
+    collapseShare = true;
+    audio?.stop();
+    distort(false);
+    app.innerHTML = mission.flight ? '<div class="wipeAir"></div>' : "";
+    try {
+      resetRecords(localStorage);
+      localStorage.removeItem(collectionKey);
+    } catch {
+      stored = false;
+    }
+    G = null;
 }
 function shoot() {
   const m = mission,
@@ -1035,6 +1059,13 @@ function shoot() {
     return;
   m.next = now + 325;
   const hit = W.stage.pick();
+  if(m.flight && shotBlocked(m.flight,hit && S.cars[hit.n-1])){
+    if(m.flight.protect<=0){
+      m.flight.protect=2.95;
+      announce(m.flight,1,audio);
+    }
+    return;
+  }
   audio?.boom();
   $("blast").animate(
     [
@@ -1058,19 +1089,7 @@ function shoot() {
   if (x.end || x.out) return;
   W.stage.explode(hit.point);
   if (job.last && hit.n === job.client) {
-    mission.cut = newCut("collapse", now);
-    lossImage = null;
-    collapseShare = true;
-    audio?.stop();
-    distort(false);
-    app.innerHTML = "";
-    try {
-      resetRecords(localStorage);
-      localStorage.removeItem(collectionKey);
-    } catch {
-      stored = false;
-    }
-    G = null;
+    collapseStart(now,hit.point);
     return;
   }
   if (job.last && hit.n !== job.idol) W.stage.launch(hit.n, now);
@@ -1095,6 +1114,7 @@ function release() {
   live = false;
   onTour = false;
   epoch++;
+  mission?.flight?.cleanup?.();
   mission = null;
   W?.dispose();
   W = null;
@@ -1107,6 +1127,7 @@ function lose(type) {
   const idol = type === "idol";
   const cut = (mission.cut = newCut(type, performance.now()));
   cut.last = !!job.last;
+  mission.flight?.cleanup?.();
   cut.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.querySelectorAll(".note").forEach((item) => item.remove());
   lossImage = null;
@@ -1218,6 +1239,17 @@ function preparePictures() {
 }
 function collapse(cut, sceneState, acc) {
   const t = (performance.now() - cut.startedAt) / 1000;
+  if(mission.flight){
+    if(t>=10.2){void endWorld();return}
+    if(t>=9.45)app.firstChild.style.opacity=smooth((t-9.45)/.74);
+    sceneState.sample(acc/.05);
+    W.draw(sceneState.cars[job.client-1],6,null,null);
+    const wave=t<3.95?-1:Math.min(15,Math.floor((t-3.95)*3));
+    if(cut.wave!==wave){
+      cut.wave=wave;audio?.boom(wave<1?1:.52);
+    }
+    return true;
+  }
   if (t >= 5) {
     void endWorld();
     return;
@@ -1320,11 +1352,12 @@ function idolScene(cut, sceneState, acc) {
     syncScream(cut);
   }
   const contact = finale.contacts.indexOf(t);
-  if (contact >= 0) {
+  if(cut.water && contact===0)audio?.splash();
+  if (contact >= 0 && !cut.water) {
     if (!contact) syncScream(cut);
     audio?.bounce(contact);
   }
-  if (t >= finale.landing && t < finale.turn) {
+  if (t >= finale.landing && t < finale.turn && !cut.water) {
     if (!cut.pictures && !lossImage && t >= finale.photo) {
       lossImage = makeShareImage(photograph(canvas, job.r), "idol", job.r);
     }
@@ -1332,6 +1365,12 @@ function idolScene(cut, sceneState, acc) {
       audio?.pulse();
       cut.pulse = t + 0.99 - 0.24 * ((t - finale.landing) / 20);
     }
+  }
+  if(mission.flight){
+    const start=cut.water?11.2:finale.turn;
+    if(t>=start)$("horror").style.setProperty("--black",smooth((t-start)/1.5));
+    if(t>=start+1.85)void finishIdol(cut);
+    return;
   }
   if (t === finale.turn) audio?.fear();
   const { count, recoil } = impactAt(t);
@@ -1374,12 +1413,14 @@ async function prepareStart() {
     const [buffer, models] = await Promise.all([
       audio?.prepare(grand, P.trains, !!job?.last),
       job ? loadDrivers() : null,
+      P.air ? audio?.prepareAir() : null,
     ]);
     if (!button.isConnected || source !== job) return;
     if (job) {
       mission = {
         models,
         last: !!job.last,
+        flight: P.air ? flightState() : null,
         idol: job.idol,
         client: job.client,
         hidden: false,
@@ -1409,7 +1450,7 @@ async function prepareStart() {
         },
       };
       try {
-        depart(job, storage());
+        depart(P.air ? G.assignment : job, storage());
       } catch {
         stored = false;
       }
@@ -1523,7 +1564,7 @@ function start(buffer, grand) {
     if (
       running &&
       job?.last &&
-      !mission.riot &&
+      !mission.flight && !mission.riot &&
       riotStarted(S.cars[job.idol - 1], length(P.c))
     ) {
       mission.riot = true;
@@ -1545,6 +1586,17 @@ function start(buffer, grand) {
       splash.classList.remove("g1-title-phase");
     }
     let loc;
+    if(mission?.flight&&!onTour){
+      const camTrain=sceneState.cars[x.n-1];
+      if(flightHud(mission,dt,camTrain,sceneState.cars,audio)){
+        collapseStart(now);
+        requestAnimationFrame(loop);return;
+      }
+      if(S.hits!==mission.hits){
+        if(S.hits)audio?.impactAir();
+        mission.hits=S.hits;
+      }
+    }
     if (onTour) {
       // Keep the music and countdown unchanged: ten shots in 70%, title in 30%.
       const tourEnd = 0.7;
@@ -1614,6 +1666,7 @@ function start(buffer, grand) {
         splash.remove();
         before = performance.now();
         audio?.race();
+        if(mission?.flight)audio?.rotor();
         if (mission) {
           mission.started = true;
           controls();
@@ -1657,7 +1710,7 @@ function start(buffer, grand) {
         );
       $("metrics").innerHTML =
         (circuitFor(P.c) ? '<b class="bayLocator">'+circuitPlace(circuitFor(P.c), x.d)+'</b><br>' : '') +
-        (P.c === RINKAI ? '<b class="bayLocator">' + locationName(x.d) + '</b><br>' :
+        (P.c === RINKAI ? '<b class="bayLocator">' + locationName(P.air?x.s:x.d) + '</b><br>' :
           "LAP " + Math.max(1, Math.min(laps, 1 + Math.floor(a.d / length(P.c)))) + " / " + laps) +
         "　残り " +
         Math.max(0, Math.round(rem)) +
@@ -1668,7 +1721,7 @@ function start(buffer, grand) {
         " ・ " +
         (x.end ? "入線" : x.state) +
         "<br><small>" +
-        (x.express
+        (P.air ? (x.dir>0?"東ホール行":"新橋行")+"　"+(Math.floor(x.leg/2)+1)+"/20往復" : x.express
           ? "全駅通過"
           : x.lap < laps
             ? "次の停車　" + stations[P.c][x.stop[x.lap]]
@@ -1681,7 +1734,7 @@ function start(buffer, grand) {
     }
     // Special commentary never falls through to the ordinary arrival/race dispatcher.
     if (job?.last) {
-      if (now >= chaosAt) {
+      if (now >= chaosAt && !(mission.flight?.speaking>0)) {
         chaosIndex = nextChaos(chaosIndex);
         const caption = $("caption");
         caption.textContent = chaosLines[chaosIndex];
@@ -1884,7 +1937,14 @@ document.addEventListener("click", async (e) => {
     case "darkshare":
       darkShare();
       break;
+    case "attach":
+      if(mission?.flight){resetFlight(mission.flight);centerView()}
+      break;
     case "cover":
+      if(mission?.flight){
+        if(mission.started && mission.flight.dodge()) audio?.swoop();
+        break;
+      }
       if (mission) {
         mission.hidden = !mission.hidden;
         mission.aim = false;
@@ -1942,7 +2002,7 @@ document.addEventListener("click", async (e) => {
     case "help":
       if (job) {
         modal(
-          (job.last
+          (job.p.air ? airRules : job.last
             ? `<h2>LAST CHANS( ◠‿◠ )</h2><p>20周制。♥ は時速${lastSpeedKmh}kmで走り続け、入線すると次の依頼に移ります。約3周後から観客が暴走します。観客の攻撃を受けると2秒間発射不能、暴走観客は照準で選んで吹き飛ばせます。バレバレメーターは0固定。依頼車に命中すると、収集したメッセージを含む競電の全記録が消えます。</p>`
             : "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。襲撃回数と見たメッセージの番号だけが残る。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>") +
             musicSettings() +
@@ -2138,6 +2198,7 @@ document.addEventListener("click", async (e) => {
     case "follow":
       if (S.cars[i - 1].out) break;
       selected = selected === i ? 0 : i;
+      if(mission?.flight){resetFlight(mission.flight);centerView()}
       break;
     case "speed":
       speed = i;

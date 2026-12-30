@@ -100,12 +100,12 @@ export function titleSettings({
         '<label class="lastChoice"><input id="forceLast" type="checkbox" role="switch">' +
         '<span>ラストチャンス</span><b aria-hidden="true"></b></label>' +
         "<p>オンにすると、収集数にかかわらず次の1レースを特別レースにします。レース終了後は再認証が必要です。</p>" +
-        '<div class="lastCaution" hidden><strong>20歳以上向け　／　G1・20周</strong>' +
-        "<p>強い光・流血・ホラー演出があります。開始後は同じ依頼に固定されます。</p>" +
-        "<p>依頼車に命中すると収集メッセージを含む競電の全記録が消えます。♥への命中でも所持金・電券・競走記録が消えます。</p></div>" +
+        '<div class="lastCaution" hidden><strong>20歳以上向け　／　G1</strong>' +
+        "<p>通常は20周、12月31日と湾岸シリーズの開催時は20往復。強い光・流血・ホラー演出があります。開始後は同じ依頼に固定されます。</p>" +
+        "<p>依頼車への命中、またはヘリの30回被弾で収集メッセージを含む競電の全記録が消えます。♥への命中でも所持金・電券・競走記録が消えます。</p></div>" +
         '<label class="lastChoice"><input id="forceRinkai" type="checkbox" role="switch">' +
         '<span>湾岸シリーズ（全5戦）</span><b aria-hidden="true"></b></label>' +
-        "<p>ギャンブルモード専用。お台場 → 勝どき・晴海 → 豊洲 → 有明 → G1「臨海副都心」。オンで12月31日以外もこのタブで開催。オフで日付判定に戻ります。下の「設定を適用」で反映します。</p>" +
+        "<p>ギャンブルモードでは、お台場 → 勝どき・晴海 → 豊洲 → 有明 → G1「臨海副都心」。ラストチャンスは臨海副都心20往復のヘリ戦。オンで12月31日以外もこのタブで開催。オフで日付判定に戻ります。下の「設定を適用」で反映します。</p>" +
         '<label class="lastChoice"><input id="forceHorse" type="checkbox" role="switch">' +
         '<span>競走馬特別演出</span><b aria-hidden="true"></b></label>' +
         "<p>12/27以外でも競走馬の限定演出を有効にします。オフにすると通常の日付判定に戻ります。このタブのセッション内で有効です。</p>" +

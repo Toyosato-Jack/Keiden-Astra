@@ -1,3 +1,4 @@
+import {airScene} from "./air-world.js";
 import { circuitFor } from "./bay-courses.js";
 import { circuitPath, buildCircuit, circuitCamera } from "./bay-circuits-world.js";
 import { RINKAI, railRuns } from "./rinkai.js";
@@ -1162,6 +1163,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
   const stage = mission
     ? makeStage({ scene, cam, dyn, path, batches, mission })
     : null;
+  const flight=mission?.flight;
+  const skyRace=flight?airScene(scene,cam,path,mission,stage):null;
   let horses = null;
   // Lazy allocation allows races already in progress to cross the date boundary.
   // Gallery has no race options and never runs special-event models.
@@ -1191,14 +1194,16 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     const winterOn = holiday && christmasActive();
     winterSurface(winterOn);
     const cut = mission?.cut;
+    const collapseAge = flight && cut?.type === "collapse" ? (now-cut.startedAt)/1000 : -1;
+    const airCenter = flight ? (collapseAge>=1.54 ? 3370 : cut ? x.s : flight.s) : 0;
     const film = cut?.type === "idol" ? sceneTime(cut.t) : 0;
     let t = S.time + film,
       u = (((x.d / L) % 1) + 1) % 1,
       rem = distance - x.d,
-      p = mode === 6 ? path(bay ? L : 0) : path(x.d, x.lane),
+      p = flight&&!inspection ? path(airCenter) : mode === 6 ? path(bay ? L : 0) : path(x.d, x.lane),
       tun = mode !== 6 && inside(c, u);
     const clipOrigin =
-      mode === 6 ? (bay ? L : 0) : Math.floor(x.d - (inspection?.center ?? 0));
+      flight ? 0 : mode === 6 ? (bay ? L : 0) : Math.floor(x.d - (inspection?.center ?? 0));
     if (clipOrigin !== lastClipOrigin) {
       lastClipOrigin = clipOrigin;
       let clips = 0;
@@ -1218,19 +1223,19 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       clipMesh.count = clips;
       clipMesh.instanceMatrix.needsUpdate = true;
     }
-    clock.value = t;
-    cheer.value = mission?.cut
+    clock.value = flight?t*1.85:t;
+    cheer.value = flight?1:mission?.cut
       ? 0
       : +S.cars.some((a) => !a.out && a.d > distance - 140);
     for (let { x: a, j, car } of dyn) {
-      let d = a.d;
+      let d = a.d, dir=a.air?a.dir:1;
       for (let n = 0; n <= j; n++) {
-        let step = n === 0 ? 8 : 16.35;
+        let step = dir*(n === 0 ? 8 : 16.35);
         let lane = laneAt(a, d - step / 2);
         const track = path(d - step / 2, lane);
         let factor = track.turn ? 1 - lane * 4.6 * (track.curvature ?? 1 / R) : 1;
         let lateral = (laneAt(a, d) - laneAt(a, d - step)) * 4.6;
-        d -= Math.sqrt(step * step - lateral * lateral) / factor;
+        d -= dir*Math.sqrt(Math.max(0,step * step - lateral * lateral)) / factor;
       }
       let pt = path(d, laneAt(a, d)),
         yaw = Math.atan2((laneAt(a, d + 7) - laneAt(a, d - 7)) * 4.6, 14);
@@ -1238,13 +1243,26 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       car.rotation.order = "YXZ";
       car.rotation.set(
         (pt.bank ?? (pt.turn ? 0.066 : 0)) * (j === 2 ? -1 : 1),
-        -pt.theta - yaw + (j === 2 ? pi : 0),
+        -pt.theta - yaw + (j === 2 ? pi : 0) + (dir<0?pi:0),
         0,
       );
+      if(a.air&&a.kick>0){
+        const pulse=Math.sin(a.kick*4*pi);
+        car.position.y+=pulse*5.4;
+        car.rotation.x+=pulse*.22;
+        car.rotation.z+=pulse*.12*(j===2?-1:1);
+      }
+      if(collapseAge>=0 && a.n===mission.client){
+        const age=Math.max(0,collapseAge-.087*j);
+        car.position.y+=age*(18+j*4-14*age);
+        car.position.z+=age*(j-1)*9;
+        car.rotation.x+=age*(j===1?-3.6:2.55);
+        car.rotation.z+=(1.2-j)*age*1.56;
+      }
       car.updateMatrix();
       car.dist = car.position.distanceTo(p.pos);
       car.hide =
-        a.out ||
+        a.out || (collapseAge>=1.54 && a.n===mission.client) ||
         (inspection && !inspection.parade && a !== x) ||
         (a.end && a.d > distance + 130 && a !== x);
     }
@@ -1254,7 +1272,9 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
             bay ? (a.d >= d && Math.abs(laneAt(a,d)-lane) < .5 ? a.d-d : Infinity)
                 : (((a.d - d) % L) + L) % L),
         ),
-        active = dist < 48 ? 0 : dist < 115 ? 1 : 2;
+        active = flight && (d===520||d===1680) ?
+          (S.cars.some(a=>!a.out&&a.s>510&&a.s<1690&&a.dir===(d===520?-1:1))?0:2) :
+          dist < 48 ? 0 : dist < 115 ? 1 : 2;
       lights.forEach((it, i) => {
         it.b.mesh.setColorAt(
           it.i,
@@ -1352,6 +1372,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       target = path(-12 - dt * 8, 0, 2).pos;
     }
     stage?.camera(now, pos, target);
+    skyRace?.camera(now,x,pos,target,inspection);
     let fov = inspection?.parade
       ? cam.aspect < 0.8
         ? 55
@@ -1416,13 +1437,15 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
           );
     } else dash.quaternion.identity();
     cam.updateMatrixWorld();
+    skyRace?.draw(t);
     dome.position.copy(pos);
     sun.position.copy(p.pos).add(V(52, 77, 38));
     sun.target.position.copy(p.pos);
     sun.intensity = tun ? 0.04 : circuit ? circuit.sun : bay ? (x.d>4170 ? .56 : 1.28) : w ? 1.1 : night ? 1.33 : 2.6;
     scene.environmentIntensity = tun ? 0.135 : night ? 0.83 : 0.97;
     if (winterOn) sun.intensity *= heavySnow ? 0.52 : 0.8;
-    waterfront?.draw(t,pos,mode === 6 ? L : x.d,mode === 4);
+    waterfront?.draw(t,pos,flight?airCenter:mode===6?L:x.d,
+      mode === 4 || (!!flight&&!inspection&&(!cut||(collapseAge>=0&&collapseAge<1.54))));
     rain.visible = !winterOn && (wet || c === 1) && !tun;
     rain.position.copy(pos);
     if (rain.visible) {
@@ -1482,13 +1505,13 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         b.mesh.visible = false;
         continue;
       }
-      if (mission?.cut?.directing && b.mat === "people") {
+      if (!flight&&mission?.cut?.directing && b.mat === "people") {
         b.mesh.visible = true;
         continue;
       }
       let bounds = b.mesh.boundingSphere;
       b.mesh.visible =
-        bounds.distanceToPoint(pos) < b.range &&
+        bounds.distanceToPoint(pos) < (flight&&cut?.type==="collapse"?1020:b.range) &&
         (b.mesh.castShadow || nearTrack.intersectsSphere(bounds));
     }
     if (mobile) {
@@ -1528,6 +1551,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     draw,
     stage,
     dispose() {
+      skyRace?.dispose();
       stage?.dispose();
       winter?.dispose();
       horses?.dispose();

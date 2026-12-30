@@ -1,3 +1,4 @@
+import {wetLanding} from "./air-race.js";
 import { idolPoses, launchIdol } from "./idol-flight.js";
 import { furnace } from "./fire.js";
 import { finale, flightAt, impactAt, poolAt, smooth } from "./ending.js";
@@ -347,6 +348,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
   const focus = eye.clone().add(V(-0.13, -1.62, 1.32));
   const { floor, shadow, pool } = landingSurface(focus);
   scene.add(floor);
+  const water=mission.flight?waterImpact(scene):null;
   const people = new Set();
   for (const b of crowd) for (const part of b.items) people.add(part.person);
   for (const p of people) {
@@ -368,7 +370,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     p.front = row === 6 && col === 0;
   }
   // Use the existing instanced crowd; the riot allocates no new people meshes.
-  const rioters = mission.last ? [...people].filter((p) => p.id % 3 !== 0) : [];
+  const rioters = mission.last&&!mission.flight ? [...people].filter((p) => p.id % 3 !== 0) : [];
   const attackers = rioters
     .filter((p) => p.near && Math.abs((p.id % 170) - 132) <= 4)
     .filter((_, i) => i % 4 === 0)
@@ -591,6 +593,16 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
           for (const it of items) b.mesh.setMatrixAt(it.i, it.m);
           b.mesh.instanceMatrix.needsUpdate = true;
         }
+      if(mission.flight){
+        // Land beyond the outer rail in the direction of the airborne camera.
+        const side=mission.flight.bank<-.78?-actor.x.dir:actor.x.dir;
+        const at=actor.x.s+actor.x.dir*18;
+        const z=(at>=3980?29:at>270&&at<1780?26:12.3)*side;
+        cut.water=wetLanding(at,z);
+        focus.copy(path(at,z/4.6,cut.water?-25:at>3980?.77:-.39).pos);
+        floor.position.copy(focus);
+        eye.copy(focus).add(V(-.13,1.62,-1.32));
+      }
       looseShoes = launchIdol(poses, down, scene, shadow);
       blasts.push(burst(scene, cam, texture, origin));
       thrown = true;
@@ -605,6 +617,22 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     down.visible = true;
     floor.visible = true;
     const incoming = direction.subVectors(origin, focus).setY(0).normalize();
+    if(cut.water){
+      const impact=finale.contacts[0],age=Math.max(0,t-impact);
+      const v=clamp((t-finale.blast)/(impact-finale.blast));
+      floor.visible=false;down.visible=age<3.1;
+      down.position.copy(origin).lerp(focus,v);
+      down.position.y=origin.y+(focus.y-origin.y)*v*v+flight.lift*1.4-age*1.35;
+      down.rotation.set(flight.roll-age*.3,-v*.85,flight.pitch-.15-age*.47,"YXZ");
+      looseShoes.update(t,origin,focus,incoming,flight,-v*.85,cut.reduced);
+      water.draw(focus,age);
+      target.copy(down.position);
+      target.y=Math.max(focus.y,target.y);
+      pos.copy(target).addScaledVector(incoming,-6.4+v*3.25);
+      pos.y+=2.4;pos.z+=.92;
+      fill.position.copy(pos);fill.intensity=1.8;
+      return;
+    }
     down.position
       .copy(origin)
       .lerp(focus, u)
@@ -648,14 +676,14 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     target.y += 0.12 * u;
     target.z += (0.06 - 0.12 * wide) * u;
     const hit = impactAt(t);
-    if (t >= finale.turn) {
+    if (!mission.flight && t >= finale.turn) {
       const yaw = 0.094 + pivot * (Math.PI - 0.094);
       const slope = (1.5 + rise - dolly * drift) / (1.38 - 0.12 * wide);
       target
         .copy(pos)
         .add(V(-Math.sin(yaw), -slope * (1 - pivot), Math.cos(yaw)));
     }
-    if (t >= finale.rush) {
+    if (!mission.flight && t >= finale.rush) {
       rush(t, hit);
       if (!cut.reduced) {
         pos.z += 0.139 * hit.recoil;
@@ -688,6 +716,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       blasts = blasts.filter((f) => f(now / 1000));
     },
     dispose() {
+      water?.dispose();
       looseShoes?.dispose();
       inferno?.dispose();
       texture.dispose();
@@ -705,4 +734,30 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       block.dispose();
     },
   };
+}
+
+function waterImpact(scene){
+ const group=new T.Group();scene.add(group);
+ const white=new T.MeshBasicMaterial({color:0xd7ffff,transparent:true,opacity:.85,side:T.DoubleSide,depthWrite:false});
+ const drops=new T.InstancedMesh(new T.SphereGeometry(1,6,5),white,144);
+ const o=new T.Object3D();
+ drops.frustumCulled=false;
+ const rings=Array.from({length:4},()=>{
+   const r=new T.Mesh(new T.RingGeometry(.956,1,64),white);
+   r.rotation.x=-Math.PI/2;group.add(r);return r;
+ });
+ group.add(drops);group.visible=false;
+ return {draw(p,t){
+    group.visible=t>0&&t<4.2;
+    if(!group.visible)return;
+    group.position.copy(p);white.opacity=.97*(1-smooth((t-.8)/3.4));
+    rings.forEach((r,i)=>{r.position.y=.042+i*.01;r.scale.setScalar(Math.max(.01,.4+t*2.5-.48*i))});
+    drops.visible=t<1.52;
+    for(let i=0;i<144&&drops.visible;i++){
+      const u=t*(.9+i%9*.04),a=i*2.4,k=.26+u*(1.3+.26*(i%10));
+      o.position.set(Math.cos(a)*k,u*(2.55+i%7*.82-5.1*u),Math.sin(a)*k);
+      o.scale.set(.038,.069+.019*(i%8),.038);o.updateMatrix();drops.setMatrixAt(i,o.matrix);
+    }
+    drops.instanceMatrix.needsUpdate=true;
+ },dispose(){white.dispose()}};
 }

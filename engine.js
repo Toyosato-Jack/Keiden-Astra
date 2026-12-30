@@ -1,3 +1,4 @@
+import {airLane,shuttleRace,sampleAir} from "./air-race.js";
 import { circuits, circuitFor, bend } from "./bay-courses.js";
 import {
   RINKAI, FINISH, bridge, platforms, stationNames, rinkaiLane, rinkaiTracks,
@@ -285,6 +286,7 @@ export function gridSlot(seed, n) {
   return { row: Math.floor(i / 2), side: i % 2 ? 1 : -1 };
 }
 export function laneAt(x, d) {
+  if(x.air)return airLane(x,d);
   if (x.loop === FINISH) return rinkaiLane(x,d);
   if (x.express) return x.side * 0.5;
   if (x.markers.length === 2)
@@ -389,6 +391,7 @@ export function simulation(P, order = null) {
       wait: 0,
     };
   });
+  if(P.air)return shuttleRace(cars,r);
   if (testing)
     for (const x of cars) {
       const { index } = testGrid(P, order, x.n);
@@ -524,7 +527,8 @@ export function animationState(sim) {
         const a = sim.cars[i],
           b = cars[i];
         b.d = prev[i] + (a.d - prev[i]) * alpha;
-        b.lane = laneAt(b, b.d);
+        if(a.air){sampleAir(b,b.d);b.kick=a.kick;b.waiting=a.waiting;}
+        else b.lane = laneAt(b, b.d);
         b.vv = a.vv;
         b.pass = a.pass;
         b.end = a.end;

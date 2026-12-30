@@ -1,3 +1,5 @@
+import airWarning from "./bay-rivals.mp3";
+import airBlock from "./bay-detective.mp3";
 import { createBroadcast } from "./broadcast.js";
 import { createMenuPlayer } from "./menu-music.js";
 import titleMusic from "./menu-title.mp3";
@@ -227,6 +229,12 @@ export function sound() {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && unlocked && !silent) resume();
   });
+  let calls=[],stopCall,rotors=[];
+  function stopAir(){
+    stopCall?.();stopCall=null;
+    for(const o of rotors){o.stop();o.disconnect()}
+    rotors=[];
+  }
   function stopChaos() {
     if (chaosSource) {
       chaosSource.stop();
@@ -319,6 +327,25 @@ export function sound() {
   return {
     resume,
     menu,
+    async prepareAir(){
+      calls=await Promise.all([loadTrack(airWarning),loadTrack(airBlock)]);
+    },
+    airCall(i){
+      stopChaos();stopCall?.();
+      stopCall=this.playClip(calls[i],0,calls[i]?.duration);
+    },
+    rotor(){
+      const rumble=c.createGain(), pulse=c.createGain(),chop=c.createOscillator(), blade=c.createBufferSource(), low=c.createBiquadFilter();
+      blade.buffer=buf;blade.loop=true;
+      low.frequency.value=173;low.Q.value=2;
+      chop.frequency.value=16.4;pulse.gain.value=.25;rumble.gain.value=.28;
+      chop.connect(pulse).connect(rumble.gain);
+      blade.connect(low).connect(rumble).connect(master);
+      blade.start();chop.start();rotors=[blade,chop];
+    },
+    splash(){note(0,1.85,.42);note(86,.7,.23,.04,26)},
+    impactAir(){note(124,.15,.16,0,43);note(0,.14,.099)},
+    swoop(){note(320,.3,.054,0,87);note(0,.35,.053)},
     preparePayout() {
       return loadTrack(payoutMusic);
     },
@@ -523,6 +550,7 @@ export function sound() {
       note(156, 3.5, 0.15, 0.1, 33);
     },
     stop() {
+      stopAir();
       stopMusic();
       stopChaos();
       stopStorm();
@@ -539,6 +567,7 @@ export function sound() {
       menu.mute(v);
       master.gain.value = v ? 0 : 0.49;
       if (v) {
+        stopCall?.();stopCall=null;
         broadcast.stop();
         stopChaos();
         stopStorm();
