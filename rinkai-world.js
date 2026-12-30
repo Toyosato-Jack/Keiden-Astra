@@ -64,15 +64,27 @@ export function bayCamera(path, x, mode, pos, target, aspect) {
     target: path(c, e / 4.6, f).pos,
   });
   if (mode === 6) return shot(FINISH + 4, -26, 6.2, FINISH - 10, 0, 2.3);
-  if (mode === 4) return shot(d - 35, l * 4.6, portrait ? 63 : 46, d - 13, 0, 0);
+  if (mode === 4)
+    return shot(d - 35, l * 4.6, portrait ? 63 : 46, d - 13, 0, 0);
   if (mode === 5) return { pos, target };
   if (mode === 2) return shot(d - 66, l * 4.6, 6.31, d - 19, l * 4.6, 2);
-  if (mode === 3) return shot(d + 32 - (d % 42), l * 4.6 + (l < 0 ? 4.8 : -4.8), 4.7, d - 6, l * 4.6, 2);
+  if (mode === 3)
+    return shot(
+      d + 32 - (d % 42),
+      l * 4.6 + (l < 0 ? 4.8 : -4.8),
+      4.7,
+      d - 6,
+      l * 4.6,
+      2,
+    );
   if (mode === 1) return { pos, target };
-  if (d < 56) return shot(d + 22 * k, 15 * k, 8.6, d - 5, portrait ? -2 : -6, 2.7);
+  if (d < 56)
+    return shot(d + 22 * k, 15 * k, 8.6, d - 5, portrait ? -2 : -6, 2.7);
   if (d < 335) return shot(d + 15, 6.2, 3.8, d - 7, l * 4.6, 2.1);
   if (d < 710)
-    return portrait ? shot(d - 107, -25, 26, d + 18, -1, 13) : shot(d - 107, -47, 31, d + 43, 0, 15);
+    return portrait
+      ? shot(d - 107, -25, 26, d + 18, -1, 13)
+      : shot(d - 107, -47, 31, d + 43, 0, 15);
   if (d < 935) return shot(d - 63, 4, 6.3, d + 50, 0, 10);
   if (d < 1280) return shot(d + 37, -82 * k, 28, d - 30, 0, 8);
   if (d < 1540) return shot(d + 24, 3.9, 3.7, d - 7, 0, 2.7);
@@ -83,12 +95,14 @@ export function bayCamera(path, x, mode, pos, target, aspect) {
   if (d < 2655) return shot(d - 89, portrait ? 4 : 12, 12, d + 22, 0, 7);
   if (d < 2880) return shot(d - 65, l * 3.2, 6.22, d + 15, 0, 3.6);
   if (d < 3000) return shot(d + 16, -5.7, 3.4, d - 6, l * 4.6, 2.2);
-  if (d < 3220) return shot(d - 112 * k, portrait ? -9 : -29, 25, d + 68, 0, 24);
+  if (d < 3220)
+    return shot(d - 112 * k, portrait ? -9 : -29, 25, d + 68, 0, 24);
   if (d < 3460) return shot(d - 66, l * 2.7, 6.15, d + 20, 0, 4.2);
   if (d < 3640) return shot(d + 16, -6.3, 3.4, d - 6, l * 4.6, 2.2);
   if (d < 3940) return shot(d - 61, l * 3, 6.3, d + 30, 0, 4);
   if (d < 4150) return shot(d + 36, -5, 6, d - 17, 0, 3);
-  if (d < 4480) return shot(d - 79, portrait ? l * 2 : 0, 10.42, d + 25, l * 3.6, 4.7);
+  if (d < 4480)
+    return shot(d - 79, portrait ? l * 2 : 0, 10.42, d + 25, l * 3.6, 4.7);
   if (d < 4550) return shot(d + 24, l * 4.6 + 4, 5, d - 13, l * 4.6, 2);
   return portrait
     ? shot(FINISH + 35, -16, 8, FINISH - 7, l * 3.8, 3.7)
@@ -97,20 +111,20 @@ export function bayCamera(path, x, mode, pos, target, aspect) {
 
 // The water is in world space. Two wind bands perturb the reflected sky and
 // a narrow sun glint, with a distance fade into the winter haze.
-function sea(scene, mats, path) {
+function sea(scene, mats, path, waterLevel, tint) {
   mats.bayWater = new T.ShaderMaterial({
-    uniforms: { clock: { value: 0 } },
+    uniforms: { clock: { value: 0 }, tint: { value: new T.Color(tint) } },
     vertexShader:
       "varying vec3 p; void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}",
     fragmentShader: [
-      "uniform float clock; varying vec3 p;",
+      "uniform float clock; uniform vec3 tint; varying vec3 p;",
       "float waves(vec2 a){return sin(a.x*1.75+a.y+clock*1.5)+.57*sin(4.3*a.y-.67*a.x-clock*1.9)+.4*sin(7.2*a.y+2.*a.x+clock);}",
       "void main(){ vec2 uv=p.xz*.68;uv+=vec2(sin(.74*uv.y+sin(.37*uv.x)),cos(.62*uv.x+sin(uv.y)))*1.7;vec3 v=normalize(cameraPosition-p);",
       "vec3 n=normalize(vec3(.052*waves(uv),1.,.083*waves(uv.yx*.85)));",
       "vec3 r=reflect(-v,n);float f=pow(1.-clamp(dot(v,n),0.,1.),3.);",
       "vec3 c=mix(vec3(.018,.123,.20),vec3(.36,.58,.76),f);",
       "c+=vec3(1.,.91,.7)*1.7*pow(max(dot(r,normalize(vec3(.9,.22,.5))),0.),100.);",
-      "float z=length(cameraPosition-p);gl_FragColor=vec4(mix(c,vec3(.34,.51,.7),smoothstep(320.,910.,z)),1.);",
+      "float z=length(cameraPosition-p);gl_FragColor=vec4(mix(c,vec3(.34,.51,.7),smoothstep(320.,910.,z))*tint,1.);",
       "#include <tonemapping_fragment>",
       "#include <colorspace_fragment>",
       "}",
@@ -118,11 +132,15 @@ function sea(scene, mats, path) {
   });
   const sea = new T.Mesh(new T.PlaneGeometry(3700, 3300), mats.bayWater);
   sea.rotation.x = -pi / 2;
-  sea.position.copy(path(1100, 0, -25).pos);
+  sea.position.copy(path(1100, 0, waterLevel).pos);
   scene.add(sea);
 }
 
-export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel, tex, label, signals }) {
+export function bayKit(
+  { scene, path, put, part, mats, box, tex, label },
+  waterLevel = -25,
+  tint = "#ffffff",
+) {
   // All civil dimensions below are metres in (chainage, transverse offset, height).
   const B = (d, z, y, w, h, b, col = ice, m = "base", geo = box, a = 0) =>
     put(d, z / 4.6, y, [w, h, b], col, m, geo, a);
@@ -139,12 +157,23 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
     it.m.compose(mid, q.setFromUnitVectors(up, dir.normalize()), scale);
   }
   const tags = new Map();
-  function sign(d, z, y, w, h, str, bg = "#0b283e", fg = "#fff", angle = pi / 2) {
+  function sign(
+    d,
+    z,
+    y,
+    w,
+    h,
+    str,
+    bg = "#0b283e",
+    fg = "#fff",
+    angle = pi / 2,
+  ) {
     if (!tags.has(str)) tags.set(str, label(str, bg, fg));
     B(d, z, y, w, h, 0.12, ice, tags.get(str), box, angle);
   }
   function truss(d, z1, z2, y, h, count, mat = "base", size = 0.18, col = ice) {
-    for (const j of [0, h]) beam([d, z1, y + j], [d, z2, y + j], size * 1.4, col, mat);
+    for (const j of [0, h])
+      beam([d, z1, y + j], [d, z2, y + j], size * 1.4, col, mat);
     for (let i = 0; i < count; i++)
       beam(
         [d, ramp(z1, z2, i / count), y + (i % 2) * h],
@@ -157,7 +186,10 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
   const lid = "bayRoof",
     glow = "bayLamps",
     steel = "baySteel";
-  mats[steel] = new T.MeshStandardMaterial({ metalness: 0.38, roughness: 0.43 });
+  mats[steel] = new T.MeshStandardMaterial({
+    metalness: 0.38,
+    roughness: 0.43,
+  });
   mats[lid] = mats[steel].clone();
   mats[glow] = mats.lit.clone();
   mats.bayGlazing = new T.MeshStandardMaterial({
@@ -168,9 +200,10 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
     opacity: 0.25,
     depthWrite: false,
   });
-  sea(scene, mats, path);
+  sea(scene, mats, path, waterLevel, tint);
   let seed = 73;
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const random = () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const snowGeo = new T.BufferGeometry();
   const flakes = new Float32Array(960 * 3);
   for (let i = 0; i < flakes.length; i++) flakes[i] = random() * 64 - 32;
@@ -204,14 +237,238 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
       }
   });
   paving.repeat.set(1, 1);
-  mats.apron = new T.MeshStandardMaterial({ map: paving, roughness: 0.48, metalness: 0.22 });
+  mats.apron = new T.MeshStandardMaterial({
+    map: paving,
+    roughness: 0.48,
+    metalness: 0.22,
+  });
+  return {
+    B,
+    sign,
+    beam,
+    truss,
+    lid,
+    glow,
+    steel,
+    random,
+    draw(time, pos, inside, overhead) {
+      mats[lid].visible =
+        mats[glow].visible =
+        mats.bayGlazing.visible =
+          !overhead;
+      snow.visible = !inside;
+      snow.position.copy(pos);
+      mats.baySnow.uniforms.clock.value = time;
+      mats.bayWater.uniforms.clock.value = time;
+    },
+  };
+}
+
+export function televisionCenter({ B, sign, pole, steel }, tv) {
+  // Odaiba television complex. Two separated blue-glass volumes, a suspended
+  // silver observation globe and a rectangular service lattice around it.
+  B(tv, -66, 9, 150, 21, 67, "#879bb4", "city");
+  for (const s of sides) {
+    B(tv + s * 54, -68, 50, 27, 98, 38, "#92bbd6", "city");
+    B(tv + s * 54, -68, 100, 27, 1.46, 38, ice);
+    B(tv + s * 54, -47, 49, 7.1, 101, 7.1, ice, steel);
+    for (let i = 0; i < 8; i++)
+      B(tv + s * 54, -70, 22 + i * 10, 28, 1.9, 39, ice, steel);
+    for (let j = 0; j < 5; j++)
+      B(tv + s * 54 - 11 + j * 5.5, -48.4, 52, 0.41, 92, 0.8, ice);
+  }
+  B(tv, -81, 45, 87, 48, 12, "#86b4d7", "city");
+  for (const z of [-72, -49]) {
+    for (let j = -4; j <= 4; j++) {
+      if (z === -49 && Math.abs(j) <= 1) continue;
+      B(tv + j * 15, z, 59, 2, 85, 1.9, ice, steel);
+      B(tv + j * 15, z, 97, 2.1, 1.1, 2.1, milk, "lit");
+    }
+    for (const y of [26, 38, 50, 80, 94]) {
+      B(tv, z, y, 144, 1.64, 1.85, ice, steel);
+      for (let j = -4; j <= 4; j++)
+        B(tv + j * 15, z + 4, y, 1.6, 1.68, 10, ice);
+    }
+  }
+  for (const [y, start, end] of [
+    [42, -64, 41],
+    [61, 15, 61],
+    [78, -63, 61],
+  ]) {
+    B(tv + (start + end) / 2, -61, y, end - start, 6.32, 9, "#517aa0", "glass");
+    B(tv + (start + end) / 2, -61, y - 3.3, end - start, 0.57, 9.4, ice);
+  }
+  const orb = new T.SphereGeometry(0.5, 56, 36);
+  const ring = new T.TorusGeometry(0.5, 0.005, 6, 72).rotateX(pi / 2);
+  B(tv, -38, 63, 32, 32, 32, "#e2e9ee", "metal", orb);
+  for (let i = -6; i <= 6; i++) {
+    const y = i * 2.35,
+      r = 2 * Math.sqrt(16 ** 2 - y ** 2);
+    B(tv, -38, 63 + y, r, 28, r, slate, "base", ring);
+  }
+  B(tv, -38, 63, 32.31, 3.8, 32.31, "#234766", "glass", pole);
+  for (const y of [-2, 2])
+    B(tv, -38, 63 + y, 32.1, 0.22, 32.1, teal, "lit", pole);
+  for (let i = -5; i <= 5; i++)
+    B(tv + i * 12, -40, 16, 1.26, 34, 1.26, ice, steel);
+  sign(tv, -36, 25, 43, 6.8, "ODAIBA   /   TV", ink, milk, 0);
+  for (let j = 0; j < 3; j++) {
+    B(tv - 52 + j * 13, -71, 110, 1, 30, 1, ice);
+    for (let k = 0; k < 3; k++)
+      B(tv - 52 + j * 13, -71, 104 + 8 * k, 1.14, 4, 1.14, red);
+  }
+}
+
+export function conferenceCenter(
+  { B, beam, truss, sign, lid, glow, steel, ball },
+  base,
+) {
+  // Conference Tower: four inverted square frusta, offset cladding panels,
+  // slit windows, illuminated soffits, cantilever piers and a central galleria.
+  const pyramid = new T.CylinderGeometry(
+    Math.SQRT1_2,
+    0.3,
+    1,
+    4,
+    1,
+    false,
+    pi / 4,
+  );
+  for (const a of sides)
+    for (const s of sides) {
+      const d = base + 46 * a,
+        z = 46 * s;
+      B(d, z, 16, 22, 36, 23, ice, steel);
+      for (const dx of sides)
+        for (const dz of sides) {
+          B(d + dx * 12, z + dz * 12, 15, 4.6, 36, 4.6, ice, steel);
+          beam(
+            [d + dx * 12, z + dz * 12, 16],
+            [d + dx * 19, z + dz * 19, 34],
+            2.33,
+            zinc,
+            steel,
+          );
+        }
+      B(d, z, 55, 86, 42, 86, "#bac9d5", lid, pyramid);
+      B(d, z, 34, 37, 0.69, 37, slate, lid);
+      for (let j = 0; j < 17; j++) {
+        const size = 37 + (49 * j) / 16,
+          h = 34 + (j * 42) / 16;
+        const window = j === 5 || j === 12;
+        B(
+          d,
+          z,
+          h,
+          size + 0.65,
+          window ? 1.65 : 0.22,
+          size + 0.65,
+          window ? ink : zinc,
+          lid,
+        );
+      }
+      for (let j = -4; j <= 4; j++)
+        for (const side of sides) {
+          const t = j / 4;
+          beam(
+            [d + side * 18.65, z + t * 18.51, 34],
+            [d + side * 43.16, z + t * 43.1, 76],
+            0.23,
+            ice,
+            lid,
+          );
+          beam(
+            [d + t * 18.51, z + side * 18.65, 34],
+            [d + t * 43.1, z + side * 43.16, 76],
+            0.23,
+            ice,
+            lid,
+          );
+        }
+      B(d, z, 76.4, 88, 1.02, 88, ice, lid);
+      B(d, z, 78, 75, 2, 74, slate, lid);
+      B(d, z, 33.2, 33, 0.72, 33, milk, glow);
+      for (const j of sides)
+        B(d + 43 * j, z, 77, 0.64, 0.62, 0.64, red, glow, ball);
+    }
+  B(base, 0, 41, 114, 19, 87, "#54809b", lid);
+  for (const s of sides) {
+    B(base, 49 * s, 8, 218, 18, 52, "#678ea5", "glass");
+    for (let i = -10; i <= 10; i++)
+      B(base + 10 * i, 22 * s, 9, 0.69, 19, 0.74, ice, steel);
+    B(base, 18 * s, 18.7, 221, 0.7, 12, ice, lid);
+  }
+  for (let n = -11; n <= 11; n++) {
+    const d = base + n * 10;
+    truss(d, -24, 24, 16, 2, 24, lid, 0.22);
+    B(d, 0, 18.33, 9.5, 0.18, 44, "#92aec2", "bayGlazing");
+    B(d, 0, 15.82, 0.21, 0.12, 40, milk, glow);
+  }
+  for (const s of sides) {
+    for (let j = 0; j < 12; j++) {
+      B(base - 111, s * (26 + 4 * j), 8, 0.63, 18, 0.41, ice, steel);
+      B(base - 112, s * (26 + 4 * j), 10, 1, 0.84, 4, zinc);
+    }
+    B(base - 112, 48 * s, 16, 2, 0.82, 49, ice, steel);
+    B(base - 112, 48 * s, 3.9, 2, 0.82, 49, ice, steel);
+  }
+  sign(base - 112, 0, 15.8, 32, 4.42, "TOKYO BIG SIGHT", "#172b41", "#ffffff");
+  sign(
+    base - 113,
+    0,
+    11.9,
+    17,
+    2.65,
+    "東京ビッグサイト　入口",
+    "#00696f",
+    "#ffffff",
+  );
+}
+
+export function buildBay(ctx) {
+  const kit = { ...ctx, ...bayKit(ctx) };
+  const {
+    B,
+    sign,
+    beam,
+    truss,
+    lid,
+    glow,
+    steel,
+    random,
+    pole,
+    ball,
+    wheel,
+    signals,
+  } = kit;
   // Embankment, viaduct and portal catenary. Never place supports in a switch.
   function signal(d, l) {
     const z = l * 4.6;
     B(d, z, 7.84, 0.68, 2.08, 0.83, ink);
     const lights = [0, 1, 2].map((i) => {
-      B(d - 0.3, z, 8.44 - i * 0.6, 0.46, 0.48, 0.48, ink, "base", wheel, pi / 2);
-      return B(d - 0.56, z, 8.44 - i * 0.6, 0.16, 0.34, 0.34, ice, "signal", ball);
+      B(
+        d - 0.3,
+        z,
+        8.44 - i * 0.6,
+        0.46,
+        0.48,
+        0.48,
+        ink,
+        "base",
+        wheel,
+        pi / 2,
+      );
+      return B(
+        d - 0.56,
+        z,
+        8.44 - i * 0.6,
+        0.16,
+        0.34,
+        0.34,
+        ice,
+        "signal",
+        ball,
+      );
     });
     signals.push({ d, lane: l, lights });
   }
@@ -235,7 +492,8 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
         if ((d >= 1750 && d < 2640) || (d >= 2950 && d < 3250)) {
           B(d, side * 22, -0.51, 10.87, 0.23, 13.8, "#304457");
           B(d, side * 22, -0.36, 5, 0.08, 0.18, ice);
-          for (const k of [-1, 1]) B(d, side * (22 + k * 6), -0.35, 10.9, 0.062, 0.13, milk);
+          for (const k of [-1, 1])
+            B(d, side * (22 + k * 6), -0.35, 10.9, 0.062, 0.13, milk);
           if (d % 20 === 0) {
             B(d, side * 15, 2.28, 0.18, 5.66, 0.18, ink);
             B(d, side * 15.59, 5.18, 0.36, 0.19, 1.48, milk, "lit");
@@ -284,7 +542,8 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
       // In the halls light trusses suspend the wire without columns in the fan.
       const h = d >= 4180 ? 25 : d >= 3510 ? 12 : station ? 12.5 : 15;
       B(d, 0, 9.38, 0.15, 0.22, edge * 2, slate, lid);
-      for (const s of sides) B(d, edge * s, (9.38 + h) / 2, 0.105, h - 9.38, 0.105, slate, lid);
+      for (const s of sides)
+        B(d, edge * s, (9.38 + h) / 2, 0.105, h - 9.38, 0.105, slate, lid);
       for (const l of rinkaiTracks(d)) {
         B(d, l * 4.6, 7.43, 0.065, 3.98, 0.065, slate, lid);
         B(d, l * 4.6, 8.42, 0.17, 0.6, 0.17, zinc, lid, pole);
@@ -313,7 +572,9 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
 
   // Waterfront skyline, with staggered façade bays, penthouses and roof beacons.
   function tower(d, z, w, h, b, base = -2) {
-    const col = ["#a1c0d5", "#d2dce1", "#acc6e4", "#8da3b8"][Math.floor(random() * 4)];
+    const col = ["#a1c0d5", "#d2dce1", "#acc6e4", "#8da3b8"][
+      Math.floor(random() * 4)
+    ];
     B(d, z, h / 2 + base, w, h, b, col, "city");
     B(d, z, base + h, w + 0.65, 1.6, b + 0.65, ice);
     B(d, z, base + h + 2, w * 0.57, 4, b * 0.5, zinc);
@@ -321,7 +582,8 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
       B(d, z, base + h + 6, 0.4, 8, 0.4, ice);
       B(d, z, base + h + 10, 0.61, 0.65, 0.61, red, "lit", ball);
     }
-    for (const j of sides) B(d, z + j * b * 0.49, h / 2 + base, 1.28, h, b * 0.06, ice);
+    for (const j of sides)
+      B(d, z + j * b * 0.49, h / 2 + base, 1.28, h, b * 0.06, ice);
   }
   for (const z of sides) {
     for (let j = 0; j < 3; j++) {
@@ -338,12 +600,25 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
       }
       for (let d = 1700; d < 3480; d += 74 + random() * 32) {
         if (((d > 1860 && d < 2200 && z < 0) || d > 2540) && j < 2) continue;
-        tower(d, z * (65 + j * 62 + random() * 18), 33 + random() * 31, 16 + random() * 52, 38);
+        tower(
+          d,
+          z * (65 + j * 62 + random() * 18),
+          33 + random() * 31,
+          16 + random() * 52,
+          38,
+        );
       }
     }
     for (let d = 450; d < 1700; d += 80 + random() * 54) {
       B(d, z * 401, -24.46, 178, 3.2, 246, slate);
-      tower(d, z * (340 + random() * 130), 38 + random() * 38, 49 + random() * 108, 63, -26);
+      tower(
+        d,
+        z * (340 + random() * 130),
+        38 + random() * 38,
+        49 + random() * 108,
+        63,
+        -26,
+      );
     }
     for (let d = -250; d < 250; d += 42) {
       B(d, z * 29, -0.55, 44, 0.2, 37, zinc);
@@ -361,18 +636,48 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
   B(-6, sl, 1.58, 13.6, 0.48, 2.4, ink, steel);
   B(-4.4, sl, 2.77, 1.96, 1.96, 8.8, "#20272c", steel, wheel, pi / 2);
   for (let j = 0; j < 7; j++)
-    B(-8.3 + j * 1.36, sl, 2.77, 2.046, 2.046, 0.125, "#121921", "metal", wheel, pi / 2);
+    B(
+      -8.3 + j * 1.36,
+      sl,
+      2.77,
+      2.046,
+      2.046,
+      0.125,
+      "#121921",
+      "metal",
+      wheel,
+      pi / 2,
+    );
   B(-10.55, sl, 2.94, 3.68, 2.7, 3.11, ink, steel);
   B(-10.55, sl, 4.41, 4.21, 0.24, 3.4, "#111b21");
   for (const z of sides) {
     for (const j of [0, 1])
-      B(-11.36 + j * 1.48, sl + z * 1.56, 3.43, 1.06, 1.03, 0.05, "#589ab3", "glass");
+      B(
+        -11.36 + j * 1.48,
+        sl + z * 1.56,
+        3.43,
+        1.06,
+        1.03,
+        0.05,
+        "#589ab3",
+        "glass",
+      );
     B(-4.8, sl + z * 1.36, 1.92, 9.1, 0.18, 0.82, ink);
     B(-1.15, sl + z * 1.13, 2.87, 3.04, 1.84, 0.14, ink, steel);
     for (const d of [-11.5, -9.55, -7.25, -5, -2.75, -0.63]) {
       const r = d > -8 && d < -2 ? 0.94 : 0.62;
       B(d, sl + z, 1.23, r * 2, r * 2, 0.36, slate, "metal", wheel);
-      B(d, sl + z * 1.2, 1.23, r * 1.86, r * 1.86, 0.08, "#121518", "base", wheel);
+      B(
+        d,
+        sl + z * 1.2,
+        1.23,
+        r * 1.86,
+        r * 1.86,
+        0.08,
+        "#121518",
+        "base",
+        wheel,
+      );
       for (let a = 0; a < pi; a += pi / 7)
         beam(
           [d - Math.cos(a) * r, sl + z * 1.26, 1.23 - Math.sin(a) * r],
@@ -401,7 +706,8 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
 
   // Rainbow Bridge. Three suspended spans, box-girder road wings and repeating
   // diagonal bracing under a single pair of running rails.
-  const hue = (d) => new T.Color().setHSL(0.68 - (0.64 * (d - 540)) / 1120, 0.88, 0.59);
+  const hue = (d) =>
+    new T.Color().setHSL(0.68 - (0.64 * (d - 540)) / 1120, 0.88, 0.59);
   for (let d = 535; d < 1655; d += 10) {
     B(d + 5, 0, -1.55, 10.02, 1.94, 24.4, slate);
     for (const s of sides) {
@@ -434,7 +740,8 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
     }
     for (const y of [24, 71]) {
       B(d, 0, y, 6, 5.3, 28, ice, steel);
-      for (const s of sides) beam([d, 0, y], [d, s * 15, y - 6], 2.22, ice, steel);
+      for (const s of sides)
+        beam([d, 0, y], [d, s * 15, y - 6], 2.22, ice, steel);
       B(d, 0, y - 2.69, 3, 0.18, 24, hue(d), "lit");
     }
   }
@@ -465,7 +772,17 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
     B(d - 3, z, -16.64, 27, 2.28, 7.52, ice);
     B(d - 8, z, -14.6, 3, 5.6, 4, ink);
     for (let j = 0; j < 14; j++)
-      for (const s of sides) B(d - 17 + j * 2.6, z + 4.52 * s, -19, 1.9, 1.29, 0.06, "#183040", "glass");
+      for (const s of sides)
+        B(
+          d - 17 + j * 2.6,
+          z + 4.52 * s,
+          -19,
+          1.9,
+          1.29,
+          0.06,
+          "#183040",
+          "glass",
+        );
     for (const x of sides) {
       const a = d + 46 * x,
         b = z * 2;
@@ -477,53 +794,7 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
     }
   }
 
-  // Odaiba television complex. Two separated blue-glass volumes, a suspended
-  // silver observation globe and a rectangular service lattice around it.
-  const tv = 2040;
-  B(tv, -66, 9, 150, 21, 67, "#879bb4", "city");
-  for (const s of sides) {
-    B(tv + s * 54, -68, 50, 27, 98, 38, "#92bbd6", "city");
-    B(tv + s * 54, -68, 100, 27, 1.46, 38, ice);
-    B(tv + s * 54, -47, 49, 7.1, 101, 7.1, ice, steel);
-    for (let i = 0; i < 8; i++) B(tv + s * 54, -70, 22 + i * 10, 28, 1.9, 39, ice, steel);
-    for (let j = 0; j < 5; j++) B(tv + s * 54 - 11 + j * 5.5, -48.4, 52, 0.41, 92, 0.8, ice);
-  }
-  B(tv, -81, 45, 87, 48, 12, "#86b4d7", "city");
-  for (const z of [-72, -49]) {
-    for (let j = -4; j <= 4; j++) {
-      if (z === -49 && Math.abs(j) <= 1) continue;
-      B(tv + j * 15, z, 59, 2, 85, 1.9, ice, steel);
-      B(tv + j * 15, z, 97, 2.1, 1.1, 2.1, milk, "lit");
-    }
-    for (const y of [26, 38, 50, 80, 94]) {
-      B(tv, z, y, 144, 1.64, 1.85, ice, steel);
-      for (let j = -4; j <= 4; j++) B(tv + j * 15, z + 4, y, 1.6, 1.68, 10, ice);
-    }
-  }
-  for (const [y, start, end] of [
-    [42, -64, 41],
-    [61, 15, 61],
-    [78, -63, 61],
-  ]) {
-    B(tv + (start + end) / 2, -61, y, end - start, 6.32, 9, "#517aa0", "glass");
-    B(tv + (start + end) / 2, -61, y - 3.3, end - start, 0.57, 9.4, ice);
-  }
-  const orb = new T.SphereGeometry(0.5, 56, 36);
-  const ring = new T.TorusGeometry(0.5, 0.005, 6, 72).rotateX(pi / 2);
-  B(tv, -38, 63, 32, 32, 32, "#e2e9ee", "metal", orb);
-  for (let i = -6; i <= 6; i++) {
-    const y = i * 2.35,
-      r = 2 * Math.sqrt(16 ** 2 - y ** 2);
-    B(tv, -38, 63 + y, r, 28, r, slate, "base", ring);
-  }
-  B(tv, -38, 63, 32.31, 3.8, 32.31, "#234766", "glass", pole);
-  for (const y of [-2, 2]) B(tv, -38, 63 + y, 32.1, 0.22, 32.1, teal, "lit", pole);
-  for (let i = -5; i <= 5; i++) B(tv + i * 12, -40, 16, 1.26, 34, 1.26, ice, steel);
-  sign(tv, -36, 25, 43, 6.8, "ODAIBA   /   TV", ink, milk, 0);
-  for (let j = 0; j < 3; j++) {
-    B(tv - 52 + j * 13, -71, 110, 1, 30, 1, ice);
-    for (let k = 0; k < 3; k++) B(tv - 52 + j * 13, -71, 104 + 8 * k, 1.14, 4, 1.14, red);
-  }
+  televisionCenter(kit, 2040);
 
   // Side platforms sit at track centres ±6.90 m, clear of the loading gauge.
   function platform(d, name, number, accent) {
@@ -541,9 +812,20 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
         beam([m, s * 13, 4.4], [m, s * 9, 6.4], 0.13, slate);
         B(m, s * 14, 2.1, 9.8, 1.58, 0.19, "#5e889d", "glass");
         B(m, s * 14, 2.98, 10.04, 0.12, 0.23, ice);
-        for (let j = -2; j <= 2; j++) B(m + j * 1.91, s * 9.41, 1.23, 0.092, 0.07, 0.46, ink);
+        for (let j = -2; j <= 2; j++)
+          B(m + j * 1.91, s * 9.41, 1.23, 0.092, 0.07, 0.46, ink);
         if (n % 2 === 0) {
-          sign(m, s * 12.51, 3.96, 6, 1.18, name, "#eaf4fb", "#162932", s < 0 ? 0 : pi);
+          sign(
+            m,
+            s * 12.51,
+            3.96,
+            6,
+            1.18,
+            name,
+            "#eaf4fb",
+            "#162932",
+            s < 0 ? 0 : pi,
+          );
           B(m, s * 12.49, 3.33, 6, 0.2, 0.16, accent);
           B(m, s * 12, 1.76, 4.3, 0.17, 0.8, accent);
           B(m, s * 12.36, 2.02, 4.3, 0.61, 0.12, accent);
@@ -596,75 +878,10 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
     }
   }
   sign(2649, 0, 15, 23, 4.86, "TFT   /   TOKYO", ink, gold);
-  for (let f = 0; f < 5; f++) B(2649, 0, 21 + f * 1.4, 0.63, 0.25, 38, ice, lid);
+  for (let f = 0; f < 5; f++)
+    B(2649, 0, 21 + f * 1.4, 0.63, 0.25, 38, ice, lid);
 
-  // Conference Tower: four inverted square frusta, offset cladding panels,
-  // slit windows, illuminated soffits, cantilever piers and a central galleria.
-  const pyramid = new T.CylinderGeometry(Math.SQRT1_2, 0.3, 1, 4, 1, false, pi / 4);
-  const base = 3370;
-  for (const a of sides)
-    for (const s of sides) {
-      const d = base + 46 * a,
-        z = 46 * s;
-      B(d, z, 16, 22, 36, 23, ice, steel);
-      for (const dx of sides)
-        for (const dz of sides) {
-          B(d + dx * 12, z + dz * 12, 15, 4.6, 36, 4.6, ice, steel);
-          beam([d + dx * 12, z + dz * 12, 16], [d + dx * 19, z + dz * 19, 34], 2.33, zinc, steel);
-        }
-      B(d, z, 55, 86, 42, 86, "#bac9d5", lid, pyramid);
-      B(d, z, 34, 37, 0.69, 37, slate, lid);
-      for (let j = 0; j < 17; j++) {
-        const size = 37 + (49 * j) / 16,
-          h = 34 + (j * 42) / 16;
-        const window = j === 5 || j === 12;
-        B(d, z, h, size + 0.65, window ? 1.65 : 0.22, size + 0.65, window ? ink : zinc, lid);
-      }
-      for (let j = -4; j <= 4; j++)
-        for (const side of sides) {
-          const t = j / 4;
-          beam(
-            [d + side * 18.65, z + t * 18.51, 34],
-            [d + side * 43.16, z + t * 43.1, 76],
-            0.23,
-            ice,
-            lid,
-          );
-          beam(
-            [d + t * 18.51, z + side * 18.65, 34],
-            [d + t * 43.1, z + side * 43.16, 76],
-            0.23,
-            ice,
-            lid,
-          );
-        }
-      B(d, z, 76.4, 88, 1.02, 88, ice, lid);
-      B(d, z, 78, 75, 2, 74, slate, lid);
-      B(d, z, 33.2, 33, 0.72, 33, milk, glow);
-      for (const j of sides) B(d + 43 * j, z, 77, 0.64, 0.62, 0.64, red, glow, ball);
-    }
-  B(base, 0, 41, 114, 19, 87, "#54809b", lid);
-  for (const s of sides) {
-    B(base, 49 * s, 8, 218, 18, 52, "#678ea5", "glass");
-    for (let i = -10; i <= 10; i++) B(base + 10 * i, 22 * s, 9, 0.69, 19, 0.74, ice, steel);
-    B(base, 18 * s, 18.7, 221, 0.7, 12, ice, lid);
-  }
-  for (let n = -11; n <= 11; n++) {
-    const d = base + n * 10;
-    truss(d, -24, 24, 16, 2, 24, lid, 0.22);
-    B(d, 0, 18.33, 9.5, 0.18, 44, "#92aec2", "bayGlazing");
-    B(d, 0, 15.82, 0.21, 0.12, 40, milk, glow);
-  }
-  for (const s of sides) {
-    for (let j = 0; j < 12; j++) {
-      B(3259, s * (26 + 4 * j), 8, 0.63, 18, 0.41, ice, steel);
-      B(3258, s * (26 + 4 * j), 10, 1, 0.84, 4, zinc);
-    }
-    B(3258, 48 * s, 16, 2, 0.82, 49, ice, steel);
-    B(3258, 48 * s, 3.9, 2, 0.82, 49, ice, steel);
-  }
-  sign(3258, 0, 15.8, 32, 4.42, "TOKYO BIG SIGHT", "#172b41", "#ffffff");
-  sign(3257, 0, 11.9, 17, 2.65, "東京ビッグサイト　入口", "#00696f", "#ffffff");
+  conferenceCenter(kit, 3370);
 
   // East Galleria. A rising, widening barrel vault over the four-track signal
   // station opens out into the exhibition hall as the ten routes fan out.
@@ -688,7 +905,11 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
       beam([d - 5, z, 12.42], [d + 5, z, 3.58], 0.15, ice);
     }
     // Sweep the curve in route space, so the barrel follows the bend.
-    const arc = (x, j) => [x, -width(x) * Math.cos((pi * j) / 14), 12.7 + 8.3 * Math.sin((pi * j) / 14)];
+    const arc = (x, j) => [
+      x,
+      -width(x) * Math.cos((pi * j) / 14),
+      12.7 + 8.3 * Math.sin((pi * j) / 14),
+    ];
     for (let j = 0; j < 14; j++) {
       beam(arc(d, j), arc(d, j + 1), 0.37, ice, lid);
       beam(arc(d, j), arc(d + 10, j), 0.16, zinc, lid);
@@ -706,7 +927,9 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
         "bayGlazing",
       );
       it.m.decompose(tempPos, tempQuat, tempScale);
-      tempQuat.multiply(tempRot.setFromAxisAngle(axisX, -Math.atan2(b[2] - a[2], b[1] - a[1])));
+      tempQuat.multiply(
+        tempRot.setFromAxisAngle(axisX, -Math.atan2(b[2] - a[2], b[1] - a[1])),
+      );
       it.m.compose(tempPos, tempQuat, tempScale);
     }
     if (d % 30 === 0) {
@@ -726,7 +949,8 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
   B(4725, 0, 15, 2, 36, 154, zinc);
   for (const s of sides) {
     B(4450, s * 72, 15, 554, 34, 1.6, "#8098ac");
-    for (let j = 0; j < 7; j++) B(4450, s * 70.8, 4 + j * 4, 553, 1, 0.68, slate);
+    for (let j = 0; j < 7; j++)
+      B(4450, s * 70.8, 4 + j * 4, 553, 1, 0.68, slate);
     for (let j = 0; j < 23; j++) {
       const d = 4180 + j * 24;
       B(d, s * 67, 14, 1.9, 32, 1.9, ice, steel);
@@ -805,10 +1029,21 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
     B(L, z, 9.53, 0.74, 1, 4.58, slate);
     B(L + 120, z, 1, 1.4, 2.5, 3.44, red);
     B(L + 119.19, z, 1.25, 0.21, 0.57, 3.16, ice);
-    for (const s of sides) B(L + 118, z + s, 1.31, 1, 0.66, 0.65, ink, "base", wheel, pi / 2);
+    for (const s of sides)
+      B(L + 118, z + s, 1.31, 1, 0.66, 0.65, ink, "base", wheel, pi / 2);
   }
   for (const side of sides) {
-    sign(L + side, 0, 12.18, 24, 4.25, "KEIDEN   FINISH", ink, "#ffda59", (-side * pi) / 2);
+    sign(
+      L + side,
+      0,
+      12.18,
+      24,
+      4.25,
+      "KEIDEN   FINISH",
+      ink,
+      "#ffda59",
+      (-side * pi) / 2,
+    );
     for (let j = 0; j < 10; j++)
       sign(
         L + 0.59 * side,
@@ -827,15 +1062,12 @@ export function buildBay({ scene, path, put, part, mats, pole, ball, box, wheel,
       const z = -23.7 + i * 0.6;
       const c = (i + r) % 2 ? ink : ice;
       B(L + 0.6 * r, z, -0.028, 0.59, 0.03, 0.59, c);
-      for (const side of sides) B(L + 0.55 * side, z, 9.76 + r * 0.6, 0.14, 0.59, 0.59, c);
+      for (const side of sides)
+        B(L + 0.55 * side, z, 9.76 + r * 0.6, 0.14, 0.59, 0.59, c);
     }
   return {
     draw(time, pos, d, overhead) {
-      mats[lid].visible = mats[glow].visible = mats.bayGlazing.visible = !overhead;
-      snow.visible = !enclosed(d);
-      snow.position.copy(pos);
-      mats.baySnow.uniforms.clock.value = time;
-      mats.bayWater.uniforms.clock.value = time;
+      kit.draw(time, pos, enclosed(d), overhead);
     },
   };
 }

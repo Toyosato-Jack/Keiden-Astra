@@ -1,15 +1,17 @@
+import { circuits, circuitFor, bend } from "./bay-courses.js";
 import {
   RINKAI, FINISH, bridge, platforms, stationNames, rinkaiLane, rinkaiTracks,
   rinkaiTurn, turnout, offsetAt, separated, yard, relief
 } from "./rinkai.js";
 export { turnout, offsetAt };
-export const courses = ["オフィス街", "住宅地", "トンネル", "田舎", "臨海副都心"],
+export const courses = ["オフィス街", "住宅地", "トンネル", "田舎", "臨海副都心", ...circuits.map(r=>r.name)],
   stations = [
     "中央ターミナル 虎ノ門ヒルズ前 新都心 汐留ベイ",
     "桜ヶ丘中央 つつじ台 緑町 光が丘",
     "山麓 峠ノ湯 奥谷 霧ヶ峰口",
     "田中 稲穂 上ノ原 かかし前",
     stationNames.join(" "),
+    ...circuits.map(r=>r.stations.join(" ")),
   ].map((x) => x.split(" ")),
   weather = ["晴", "曇", "小雨", "雨", "小雪"],
   track = ["良", "良", "稍重", "重", "稍重"],
@@ -50,7 +52,7 @@ export const tickets = [
   A = (n, f) => Array.from({ length: n }, (_, i) => f(i)),
   rand = (s) => () =>
     (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
-export const length = (c) => [1800, 2100, 2300, 2540, FINISH][c],
+export const length = (c) => [1800, 2100, 2300, 2540, FINISH, ...circuits.map(r=>r.length)][c],
   stops = [0.12, 0.36, 0.61, 0.85],
   tunnels = [
     [[0.44, 0.49]],
@@ -62,6 +64,7 @@ export const length = (c) => [1800, 2100, 2300, 2540, FINISH][c],
     ],
     [[0.68, 0.78]],
     [],
+    ...circuits.map(()=>[]),
   ],
   inside = (c, u) => tunnels[c].some(([a, b]) => u >= a && u < b);
 export function program(seed, idx, history = {}) {
@@ -260,7 +263,7 @@ export function settle(G, M, order, { testTop5 = false } = {}) {
   G.money += paid;
   G.result = { order, pays, paid };
 }
-export const straight = (c) => [300, 510, 460, 710, 0][c];
+export const straight = (c) => [300, 510, 460, 710, 0][c] ?? 0;
 export function tracksAt(d, L) {
   if (L === FINISH) return rinkaiTracks(d);
   const u = ((d % L) + L) % L;
@@ -343,6 +346,7 @@ export function simulation(P, order = null) {
   const testing = !P.last && validTestOrder(order);
   const reference = testing ? P.trains.find((x) => x.n === order[0]) : null;
   let { c, w, laps = 2 } = P,
+    circuit = circuitFor(c),
     L = length(c),
     r = rand(P.seed + 225),
     grip = [1, 0.99, 0.93, 0.85, 0.95][w],
@@ -412,7 +416,7 @@ export function simulation(P, order = null) {
         continue;
       }
       let u = (((x.d / L) % 1) + 1) % 1,
-        turn = c === RINKAI ? rinkaiTurn(x.d) : Math.abs((u % 0.5) * L - L / 4) < (L / 2 - straight(c)) / 2,
+        turn = c === RINKAI ? rinkaiTurn(x.d) : circuit ? bend(circuit,x.d) : Math.abs((u % 0.5) * L - L / 4) < (L / 2 - straight(c)) / 2,
         remaining = laps * L - x.d,
         stop =
           x.lap < laps ? x.markers[x.lap] - x.d : Infinity,

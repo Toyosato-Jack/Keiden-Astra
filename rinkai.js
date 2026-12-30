@@ -1,3 +1,4 @@
+import { circuitFor } from "./bay-courses.js";
 // One chainage in metres for the line, its turnout routes and the race clock.
 // This is a fictional sprint. The original five-race betting card stays intact.
 export const RINKAI = 4,
@@ -38,8 +39,11 @@ export function setRinkaiOverride(value) {
 const open = Date.parse("2026-12-31T00:00:00+09:00");
 export const rinkaiActive = (now = Date.now(), override = forced) =>
   override || (open <= now && now < open + 86400000);
-export function eventProgram(base, enabled) {
-  if (!enabled) return base;
+export const isGrandPrix = race => race > 0 && race % 5 === 0;
+export const eventCourse = race => isGrandPrix(race) ? RINKAI : RINKAI + race % 5;
+export function eventProgram(base, course) {
+  if(circuitFor(course)) return {...base, c:course, w:4, laps:2, trains:base.trains.map(x=>({...x}))};
+  if(course!==RINKAI) return base;
   return {
     ...base,
     c: RINKAI,

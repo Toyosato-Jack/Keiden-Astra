@@ -1,3 +1,5 @@
+import { circuitFor } from "./bay-courses.js";
+import { circuitPath, buildCircuit, circuitCamera } from "./bay-circuits-world.js";
 import { RINKAI, railRuns } from "./rinkai.js";
 import { bayPath, buildBay, bayCamera } from "./rinkai-world.js";
 import { horseActive, horseScene } from "./horses.js";
@@ -37,8 +39,10 @@ const V = (...a) => new T.Vector3(...a),
 export function world(canvas, P, S, mission = null, raceOptions = null) {
   const c = P.c,
     bay = c === RINKAI,
-    route = bay ? bayPath() : null,
-    w = bay ? 1 : P.w,
+    circuit = circuitFor(c),
+    series = bay || !!circuit,
+    route = bay ? bayPath() : circuit ? circuitPath(circuit) : null,
+    w = series ? 1 : P.w,
     L = length(c),
     distance = L * (P.laps || 2),
     H = straight(c),
@@ -48,7 +52,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     scene = new T.Scene(),
     cam = new T.PerspectiveCamera(56, 1, 0.16, 1050);
   // The gallery remains unchanged. The special scene can expire mid-race.
-  const holiday = !bay && !!raceOptions && christmasActive();
+  const holiday = !series && !!raceOptions && christmasActive();
   const heavySnow = holiday && !!raceOptions.grand;
   const hats = holiday ? santaGeometry() : null;
   const gl = new T.WebGLRenderer({
@@ -57,7 +61,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     powerPreference: "high-performance",
   });
   gl.toneMapping = T.ACESFilmicToneMapping;
-  gl.toneMappingExposure = night ? 0.86 : bay ? 0.88 : 1.01;
+  gl.toneMappingExposure = night ? 0.86 : series ? 0.88 : 1.01;
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = T.PCFSoftShadowMap;
   const env = lightProbe(gl, night, w);
@@ -71,8 +75,9 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       ["#506983", "#b7c8d9"],
       ["#263648", "#90a2b6"],
     ][w];
+  if (circuit) sky = circuit.sky;
   if (bay) sky = ["#123e72", "#97b5d5"];
-  scene.fog = new T.FogExp2(sky[1], bay ? 0.00154 : [0.0016, 0.0026, 0.0036, 0.005][w]);
+  scene.fog = new T.FogExp2(sky[1], series ? 0.00154 : [0.0016, 0.0026, 0.0036, 0.005][w]);
   let dome = new T.Mesh(
     new T.SphereGeometry(870, 36, 24),
     new T.ShaderMaterial({
@@ -83,7 +88,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       },
       vertexShader:
         "varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: bay ? `varying vec3 p;uniform vec3 topC,low;
+      fragmentShader: series ? `varying vec3 p;uniform vec3 topC,low;
       void main(){
         vec3 ray=normalize(p);
         float sun=clamp(dot(ray,normalize(vec3(.9,.18,.51))),0.,1.);
@@ -180,8 +185,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     t.anisotropy = 4;
     return t;
   }
-  let land = tex(bay ? 1 : 1024, bay ? 1 : 1024, (g) => {
-    if (bay) return;
+  let land = tex(series ? 1 : 1024, series ? 1 : 1024, (g) => {
+    if (series) return;
     g.fillStyle = ["#212934", "#66795a", "#384f33", "#94a653"][c];
     g.fillRect(0, 0, 1024, 1024);
     for (let j = 0; j < 16; j++)
@@ -278,7 +283,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     base: std(),
     metal: std(0.58, 0.27, { map: metal }),
     glass: std(0.75, 0.09, { envMapIntensity: 1.45 }),
-    rail: std(0.85, wet || bay ? 0.12 : 0.32),
+    rail: std(0.85, wet || series ? 0.12 : 0.32),
     stone: std(0.12, wet ? 0.31 : 0.94, {
       map: rock,
       bumpMap: rock,
@@ -440,7 +445,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
   const dark = "#222a35",
     gray = "#8491a1",
     white = "#f2f7ff";
-  if (!bay) put(0, R / 4.6, -0.83, [1900, 0.6, 1600], white, "land");
+  if (!series) put(0, R / 4.6, -0.83, [1900, 0.6, 1600], white, "land");
   // Survey both rails and the contact wire along the same turnout as the train.
   function trackRun(start, end, side, marker = null) {
     const lane = typeof side === "function" ? side : (d) =>
@@ -489,10 +494,18 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     }
   }
   let waterfront;
+  const kit = {scene, path, put, part, mats, pole, ball, box, wheel, tex, label, signals};
   if (bay) {
     for (const { from, to, lane, branch } of railRuns)
       trackRun(from, to, lane, branch ? true : null);
-    waterfront = buildBay({scene, path, put, part, mats, pole, ball, box, wheel, tex, label, signals});
+    waterfront = buildBay(kit);
+  } else if (circuit) {
+    for (const side of [-1, 1]) {
+      trackRun(0, L, side);
+      for (const u of stops)
+        trackRun(u * L + turnout.start, u * L + turnout.end, side, u * L);
+    }
+    waterfront = buildCircuit(circuit, kit);
   } else {
     for (const side of [-1, 1]) {
       trackRun(0, L, side);
@@ -790,7 +803,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       }
     }
   }
-  if (!bay) for (let d = 0; d < L; d += 12) {
+  if (!series) for (let d = 0; d < L; d += 12) {
     for (let z of [-1, 1]) {
       if (c === 0 || c === 1) {
         put(d, z * 6.8, -0.43, [16, 0.1, 8], "#343e48");
@@ -831,7 +844,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       }
     }
   }
-  if (!bay) for (let i = 0; i < (c === 0 ? 780 : 1550); i++) {
+  if (!series) for (let i = 0; i < (c === 0 ? 780 : 1550); i++) {
     let d = Math.random() * L,
       z = i % 2 ? 1 : -1,
       l = z * (12 + Math.random() * (z === 1 ? 12 : 39)),
@@ -1012,7 +1025,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
             ? 350
             : 650;
     }
-    mesh.castShadow = b.items[0].parent != null || b.mat === "city" || (bay && b.mat === "baySteel");
+    mesh.castShadow = b.items[0].parent != null || b.mat === "city" || (series && b.mat === "baySteel");
     mesh.receiveShadow = b.mat !== "lit";
     if (b.items[0].parent) mesh.frustumCulled = false;
     for (let it of b.items) {
@@ -1327,6 +1340,9 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       );
       target = at(-3.7, 0, 1.96);
     }
+    if (circuit && !inspection) {
+      ({pos,target} = circuitCamera(circuit,path,x,mode,pos,target,cam.aspect));
+    }
     if (bay && !inspection) {
       ({ pos, target } = bayCamera(path,x,mode,pos,target,cam.aspect));
     }
@@ -1350,7 +1366,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
           ? inspection.center === 24.4 && cam.aspect < 0.69
             ? 54
             : 39
-          : bay && !mode
+          : series && !mode
             ? 51
             : m === 1
             ? 41
@@ -1403,7 +1419,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     dome.position.copy(pos);
     sun.position.copy(p.pos).add(V(52, 77, 38));
     sun.target.position.copy(p.pos);
-    sun.intensity = tun ? 0.04 : bay ? (x.d>4170 ? .56 : 1.28) : w ? 1.1 : night ? 1.33 : 2.6;
+    sun.intensity = tun ? 0.04 : circuit ? circuit.sun : bay ? (x.d>4170 ? .56 : 1.28) : w ? 1.1 : night ? 1.33 : 2.6;
     scene.environmentIntensity = tun ? 0.135 : night ? 0.83 : 0.97;
     if (winterOn) sun.intensity *= heavySnow ? 0.52 : 0.8;
     waterfront?.draw(t,pos,mode === 6 ? L : x.d,mode === 4);
@@ -1490,7 +1506,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       cam,
       gl.domElement.height,
     );
-    const horseOn = !bay && !!raceOptions && horseActive();
+    const horseOn = !series && !!raceOptions && horseActive();
     if (horseOn && !horses)
       horses = horseScene(scene, {
         grand: !!raceOptions.grand,

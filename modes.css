@@ -2282,3 +2282,20 @@ dialog.jackpotFilm {
   .bayLine small {font-size:9px}
   .bayLocator {font-size:10px;letter-spacing:0}
 }
+
+.circuitCard {
+  display:flex;align-items:center;gap:22px;border-radius:12px;margin:0 0 16px;padding:13px 20px;
+  border:1px solid #32495f;background:linear-gradient(105deg,#112941 2%,#0c1c2e 72%);
+}
+.circuitCard svg {width:135px;flex-shrink:0;color:var(--route)}
+.circuitCard small {display:block;color:var(--route);font:bold 10px/1.3 system-ui;letter-spacing:.15em}
+.circuitCard strong {display:block;font-size:17px;margin:3px 0 6px}
+.circuitCard ol {display:flex;list-style:none;gap:8px 16px;color:#bdcad9;padding:0;margin:0;font-size:12px}
+.circuitCard li:before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--route);margin:0 6px 2px 0}
+@media(max-width:680px) {
+  .circuitCard {gap:12px;padding:12px}
+  .circuitCard svg {width:25%;max-width:130px}
+  .circuitCard ol {display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;font-size:11px}
+  .circuitCard strong {font-size:clamp(12px,3.5vw,16px)}
+  .circuitCard small {letter-spacing:.08em}
+}

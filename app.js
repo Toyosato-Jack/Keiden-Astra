@@ -1,6 +1,7 @@
+import { circuitFor, circuitLine, circuitPlace } from "./bay-courses.js";
 import {
   RINKAI, rinkaiActive, rinkaiOverride, setRinkaiOverride,
-  eventProgram, itinerary, locationName
+  eventProgram, eventCourse, isGrandPrix as grade, itinerary, locationName
 } from "./rinkai.js";
 import { horseActive, horseOverride, setHorseOverride } from "./horses.js";
 import { isJackpot, playPayout } from "./payout.js";
@@ -83,6 +84,7 @@ import {
   validTestOrder,
   animationState,
   length,
+  stops,
   inside,
 } from "./engine.js";
 import { world } from "./world.js";
@@ -256,13 +258,19 @@ const storage = () => {
 // Keep each completed result tied to the route it ran, across midnight and reloads.
 function cardAt(i) {
   const done = i < G.i || (i === G.i && !!G.result);
-  return eventProgram(G.list[i], done ? !!G.list[i].ranRinkai : rinkaiActive());
+  const base = G.list[i];
+  // Pre-series saves marked the sprint with a boolean, even on non-G1 races.
+  const recorded = base.bayCourse ?? (base.ranRinkai ? RINKAI : null);
+  const scheduled = rinkaiActive() ? eventCourse(G.r - G.i + i) : null;
+  return eventProgram(base, done ? recorded : scheduled);
 }
 function eventHeadline() {
-  return P.c === RINKAI ? "12.31　特別競走　／　臨海副都心" : "ギャンブルモード　／　鉄道レース";
+  if (P.c === RINKAI) return "12.31　" + (grade(G.r) ? "G1" : "特別競走") + "　／　臨海副都心";
+  if (circuitFor(P.c)) return "12.31　湾岸シリーズ　／　" + courses[P.c];
+  return "ギャンブルモード　／　鉄道レース";
 }
 function refreshEventTitle() {
-  if (!onTitle() || G.result || (P.c === RINKAI) === rinkaiActive()) return;
+  if (!onTitle() || G.result || (P.c >= RINKAI) === rinkaiActive()) return;
   P = cardAt(G.i);
   app.querySelector(".home .eyebrow").textContent = eventHeadline();
   $("titleCourse").textContent = courses[P.c];
@@ -283,9 +291,9 @@ const admin = titleSettings({
     setRinkaiOverride(v);
     refreshEventTitle();
   },
-  testTrains: () => G.list.map((program,i) => ({
+  testTrains: (force = rinkaiOverride()) => G.list.map((program,i) => ({
     race: G.r-G.i+i,
-    course: courses[rinkaiActive() ? RINKAI : program.c],
+    course: courses[rinkaiActive(Date.now(), force) ? eventCourse(G.r-G.i+i) : program.c],
     trains: program.trains.map(x => ({n:x.n, name:names[x.id]}))
   })),
   startOrderTest,
@@ -301,7 +309,8 @@ function help() {
     "<h2>競電の遊び方</h2>" +
       musicSettings() +
       (record ? admin.markup(record) : "") +
-      "<p><b>12月31日限定　臨海副都心</b><br>2026年12月31日（日本時間）のギャンブルモードは、雪の新橋SL広場前から東京ビッグサイト東4・5・6ホールまでの片道競走。橋上は単線、途中3駅のうち指定の1駅に停車。東館の信号場を抜け、10線に分かれて決勝へ。</p>" +
+      "<p><b>12月31日限定　湾岸シリーズ</b><br>2026年12月31日（日本時間）のギャンブルモードは5戦ごとに繰り返し。お台場、勝どき・晴海、豊洲、有明を順に2周ずつ走り、毎周1駅に停車する。</p>" +
+      "<p><b>G1限定　臨海副都心</b><br>5・10・15R…は新橋SL広場前から東京ビッグサイト東4・5・6ホールまで片道4,600 m。橋上は単線、途中3駅のうち1駅に停車。東館信号場を抜けて10線のゴールへ。</p>" +
       "<p>通常は5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>" +
       (record ? archive(record, true) : ""),
   );
@@ -350,15 +359,33 @@ function toast(s) {
   document.body.append(b);
   setTimeout(() => b.remove(), 2100);
 }
+function loopCard(route) {
+  const line = circuitLine(route);
+  const points = A(128,i=>line(route.length*i/128));
+  const x0 = Math.min(...points.map(v=>v.x)), x1 = Math.max(...points.map(v=>v.x));
+  const z1 = Math.max(...points.map(v=>v.z));
+  const project = v => [9+(v.x-x0)*142/(x1-x0), 12+v.z*53/z1].map(n=>n.toFixed(1));
+  const path = points.map(v=>project(v).join(",")).join(" ");
+  const dots = join([0, ...stops], (u,i)=>{
+    const [x,y] = project(line(route.length*u));
+    return '<circle cx="'+x+'" cy="'+y+'" r="'+(i?4:6)+'" fill="'+(i?"white":"#ffc343")+'" stroke="#0c1d30" stroke-width="2.5"/>';
+  });
+  return '<section class="circuitCard" style="--route:'+route.accent+'">' +
+    '<svg viewBox="0 0 160 78" aria-hidden="true"><polygon points="'+path+'" fill="none" stroke="currentColor" stroke-width="3.5"/>'+dots+'</svg>' +
+    '<div><small>FINISH　／　'+route.slug+'</small><strong>'+route.goal+'</strong>' +
+    '<ol>'+join(route.stations, s=>'<li>'+s+'</li>')+'</ol></div></section>';
+}
 function routeStrip() {
+  if (circuitFor(P.c)) return loopCard(circuitFor(P.c));
   return '<ol class="bayLine" aria-label="臨海副都心の経路">' +
     join(itinerary, ([,name,kind]) =>
       '<li><small>'+kind+'</small><b>'+name+'</b></li>') + '</ol>';
 }
 function head() {
-  const bay = P.c === RINKAI;
-  const trip = bay ? "片道 " + length(P.c).toLocaleString("ja-JP") + " m" : length(P.c) * 2 + " m ／ 2周";
-  return `<header><button class="homeLink" aria-label="タイトルへ戻る" data-act="home">${brand}</button><div class="flex"><span class="cash">${yen(G.money)}</span>${tools()}</div></header>${stored ? "" : "保存が無効。ブラウザの設定を確認してくれ。"}<main><div class="banner between${bay ? ' bayBanner' : ''}"><div>${bay ? '<strong class="bayDate">12.31　／　湾岸特別競走</strong>' : ''}<h2>第 ${G.r} R　${grade(G.r) ? "G1　" : ""}${courses[P.c]}</h2>${weather[P.w]}　線路 ${track[P.w]}　${trip}　10編成</div>${G.result ? "" : btn(G.bets.length || G.top.length ? "発車する ▸" : "観戦する ▸", "go", "primary")}</div>${bay && !G.result ? routeStrip() : ""}`;
+  const bay = P.c >= RINKAI;
+  const trip = P.c === RINKAI ? "片道 " + length(P.c).toLocaleString("ja-JP") + " m" :
+    (length(P.c) * 2).toLocaleString("ja-JP") + " m ／ 2周";
+  return `<header><button class="homeLink" aria-label="タイトルへ戻る" data-act="home">${brand}</button><div class="flex"><span class="cash">${yen(G.money)}</span>${tools()}</div></header>${stored ? "" : "保存が無効。ブラウザの設定を確認してくれ。"}<main><div class="banner between${bay ? ' bayBanner' : ''}"><div>${bay ? '<strong class="bayDate">12.31　湾岸シリーズ　'+ (G.i+1) +'/5</strong>' : ''}<h2>第 ${G.r} R　${grade(G.r) ? "G1　" : ""}${courses[P.c]}</h2>${weather[P.w]}　線路 ${track[P.w]}　${trip}　10編成</div>${G.result ? "" : btn(G.bets.length || G.top.length ? "発車する ▸" : "観戦する ▸", "go", "primary")}</div>${bay && !G.result ? routeStrip() : ""}`;
 }
 function num(n, fr = false) {
   let f = fr ? n : frame(n);
@@ -763,7 +790,6 @@ let job = null,
 let collapseShare = false;
 let lossText = "",
   lossImage = null;
-const grade = (r) => r % 5 === 0;
 const act = (name) => document.querySelector('[data-act="' + name + '"]');
 function gate() {
   let rare;
@@ -1630,6 +1656,7 @@ function start(buffer, grand) {
           ),
         );
       $("metrics").innerHTML =
+        (circuitFor(P.c) ? '<b class="bayLocator">'+circuitPlace(circuitFor(P.c), x.d)+'</b><br>' : '') +
         (P.c === RINKAI ? '<b class="bayLocator">' + locationName(x.d) + '</b><br>' :
           "LAP " + Math.max(1, Math.min(laps, 1 + Math.floor(a.d / length(P.c)))) + " / " + laps) +
         "　残り " +
@@ -1721,7 +1748,7 @@ function finish(natural = false) {
     return;
   }
   settle(G, M, S.rank(), {testTop5: !!orderTest});
-  G.list[G.i].ranRinkai = P.c === RINKAI;
+  if (P.c >= RINKAI) G.list[G.i].bayCourse = P.c;
   save();
   release();
   const jackpot = isJackpot(G.result.paid);
@@ -2003,6 +2030,7 @@ document.addEventListener("click", async (e) => {
               '<details class="slip"><summary>' +
               (G.r - G.i + l) +
               "R　" +
+              (grade(G.r-G.i+l) ? "G1　" : "") +
               courses[p.c] +
               " " +
               weather[p.w] +
