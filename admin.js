@@ -22,6 +22,8 @@ export function titleSettings({
   startLast,
   toast,
   onTitle,
+  rinkaiOverride = () => false,
+  setRinkaiOverride = () => {},
   horseOverride = () => false,
   setHorseOverride = () => {},
   testTrains = () => [],
@@ -101,6 +103,9 @@ export function titleSettings({
         '<div class="lastCaution" hidden><strong>20歳以上向け　／　G1・20周</strong>' +
         "<p>強い光・流血・ホラー演出があります。開始後は同じ依頼に固定されます。</p>" +
         "<p>依頼車に命中すると収集メッセージを含む競電の全記録が消えます。♥への命中でも所持金・電券・競走記録が消えます。</p></div>" +
+        '<label class="lastChoice"><input id="forceRinkai" type="checkbox" role="switch">' +
+        '<span>臨海副都心 特別レース</span><b aria-hidden="true"></b></label>' +
+        "<p>ギャンブルモード専用。オンで12月31日以外もこのタブで開催。オフで日本時間の開催日判定に戻ります。下の「設定を適用」で反映します。</p>" +
         '<label class="lastChoice"><input id="forceHorse" type="checkbox" role="switch">' +
         '<span>競走馬特別演出</span><b aria-hidden="true"></b></label>' +
         "<p>12/27以外でも競走馬の限定演出を有効にします。オフにすると通常の日付判定に戻ります。このタブのセッション内で有効です。</p>" +
@@ -157,6 +162,7 @@ export function titleSettings({
         btn("設定を適用", "applyAdmin", "primary") +
         "</div>",
     );
+    dlg.querySelector("#forceRinkai").checked = rinkaiOverride();
     dlg.querySelector("#forceHorse").checked = horseOverride();
     for (const section of dlg.querySelectorAll(".testRace")) {
       section.onchange = () => {
@@ -204,6 +210,8 @@ export function titleSettings({
         break;
       case "applyAdmin":
         if (!unlocked) break;
+        if (dlg.querySelector("#forceRinkai"))
+          setRinkaiOverride(dlg.querySelector("#forceRinkai").checked);
         if (dlg.querySelector("#forceHorse"))
           setHorseOverride(dlg.querySelector("#forceHorse").checked);
         if (dlg.querySelector("#forceLast")?.checked) {
@@ -229,6 +237,7 @@ export function titleSettings({
           }
           break;
         }
+        setRinkaiOverride(dlg.querySelector("#forceRinkai").checked);
         dlg.close();
         lock();
         startOrderTest(order);

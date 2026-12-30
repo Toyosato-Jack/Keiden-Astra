@@ -49,6 +49,7 @@ export function raceCalls() {
       six = true;
       lines = ["残り六百メートル、勝負どころです！"];
     } else if (
+      laps > 1 &&
       remaining <= distance / laps &&
       remaining > distance / laps - 150 &&
       !lap

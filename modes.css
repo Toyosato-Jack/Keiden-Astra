@@ -2245,3 +2245,40 @@ dialog.jackpotFilm {
 .musicSettings button[aria-pressed="true"] { background: #66ebce; color: #05252c; border-color: #b5ffee; }
 .musicSettings button[aria-pressed="true"]::before { content: "✓ "; }
 .musicSettings small { display:block; color: #badddf; margin-top: 9px; line-height: 1.5; }
+
+/* 臨海副都心・大晦日の運行案内 */
+.banner.bayBanner {
+  margin-bottom: 10px;
+  border: 1px solid #74ddff61;
+  background: radial-gradient(ellipse at 75% 0,#52b1e042,transparent 55%),
+    linear-gradient(103deg,#102841 20%,#133956 63%,#0a2231);
+}
+.bayDate,.bayLocator {color:#9ceaff;font-size:12px;letter-spacing:.08em}
+.bayBanner h2 {margin:4px 0;color:#fff}
+.bayBanner button {white-space:nowrap}
+.bayLine {
+  background:linear-gradient(100deg,#0b1a2b,#102d44);
+  border:1px solid #ffffff18;border-radius:12px;list-style:none;
+  display:flex;align-items:start;padding:13px 12px 10px;margin:0 0 16px;
+}
+.bayLine li {position:relative;flex:1 auto;text-align:center;font-size:clamp(11px,1vw,14px)}
+.bayLine small {display:block;font-size:10px;letter-spacing:.1em;color:#8cd6f8;margin-bottom:17px}
+.bayLine li:before,.bayLine li:after {content:"";display:block;position:absolute;top:21px;background:#5cd7fd}
+.bayLine li:before {left:0;right:0;height:2px}
+.bayLine li:first-child:before {left:50%}
+.bayLine li:last-child:before {right:50%}
+.bayLine li:after {width:8px;height:8px;border-radius:50%;border:2px solid #132536;top:16px;left:calc(50% - 6px)}
+.bayLine li:last-child:after,.bayLine li:first-child:after {background:#ffc83b;box-shadow:0 0 8px #ffcc5570}
+.bayLine li:last-child small,.bayLine li:first-child small {color:#ffd763}
+@media(max-width:800px){
+  .bayBanner {font-size:11px}
+  .bayBanner button {font-size:13px;padding:10px}
+  .bayDate {font-size:10px}
+  .bayLine {display:grid;grid-template-columns:repeat(12,1fr);gap:10px 0;padding:10px 4px}
+  .bayLine li {grid-column:span 3;font-size:clamp(9px,2.55vw,12px)}
+  .bayLine li:nth-child(n+5) {grid-column:span 4}
+  .bayLine li:nth-child(4):before {right:50%}
+  .bayLine li:nth-child(5):before {left:50%}
+  .bayLine small {font-size:9px}
+  .bayLocator {font-size:10px;letter-spacing:0}
+}

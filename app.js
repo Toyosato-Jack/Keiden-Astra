@@ -1,3 +1,7 @@
+import {
+  RINKAI, rinkaiActive, rinkaiOverride, setRinkaiOverride,
+  eventProgram, itinerary, locationName
+} from "./rinkai.js";
 import { horseActive, horseOverride, setHorseOverride } from "./horses.js";
 import { isJackpot, playPayout } from "./payout.js";
 import { titleSettings } from "./admin.js";
@@ -249,6 +253,20 @@ const storage = () => {
     return null;
   }
 };
+// Keep each completed result tied to the route it ran, across midnight and reloads.
+function cardAt(i) {
+  const done = i < G.i || (i === G.i && !!G.result);
+  return eventProgram(G.list[i], done ? !!G.list[i].ranRinkai : rinkaiActive());
+}
+function eventHeadline() {
+  return P.c === RINKAI ? "12.31　特別競走　／　臨海副都心" : "ギャンブルモード　／　鉄道レース";
+}
+function refreshEventTitle() {
+  if (!onTitle() || G.result || (P.c === RINKAI) === rinkaiActive()) return;
+  P = cardAt(G.i);
+  app.querySelector(".home .eyebrow").textContent = eventHeadline();
+  $("titleCourse").textContent = courses[P.c];
+}
 const onTitle = () =>
   !live && !job && !!app.querySelector(".home:not(.seized)");
 const admin = titleSettings({
@@ -260,9 +278,14 @@ const admin = titleSettings({
   back: help,
   startLast: () => openJob(true),
   horseOverride,
+  rinkaiOverride,
+  setRinkaiOverride: (v) => {
+    setRinkaiOverride(v);
+    refreshEventTitle();
+  },
   testTrains: () => G.list.map((program,i) => ({
     race: G.r-G.i+i,
-    course: courses[program.c],
+    course: courses[rinkaiActive() ? RINKAI : program.c],
     trains: program.trains.map(x => ({n:x.n, name:names[x.id]}))
   })),
   startOrderTest,
@@ -278,12 +301,14 @@ function help() {
     "<h2>競電の遊び方</h2>" +
       musicSettings() +
       (record ? admin.markup(record) : "") +
-      "<p>5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>" +
+      "<p><b>12月31日限定　臨海副都心</b><br>2026年12月31日（日本時間）のギャンブルモードは、雪の新橋SL広場前から東京ビッグサイト東4・5・6ホールまでの片道競走。橋上は単線、途中3駅のうち指定の1駅に停車。東館の信号場を抜け、10線に分かれて決勝へ。</p>" +
+      "<p>通常は5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>" +
       (record ? archive(record, true) : ""),
   );
   dlg.scrollTop = 0;
 }
 function refreshHorseTitle() {
+  refreshEventTitle();
   app
     .querySelector(".home:not(.seized)")
     ?.classList.toggle("horse-title", horseActive());
@@ -308,8 +333,8 @@ function home() {
   lossText = "";
   job = null;
   mission = null;
-  P = G.list[G.i];
-  app.innerHTML = `<div class="home${horseActive() ? " horse-title" : ""}"><header>${brand}${tools()}</header><div class="hero"><h1>競電</h1><div class="word">KEIDEN</div><div class="eyebrow">ギャンブルモード　／　鉄道レース</div>${btn("<span>" + "電券を買う" + ico('<path d="m5 5 7 7-7 7m8-14 7 7-7 7" stroke-width="3"/>') + "</span>", "open", "start")}${gate()}</div><footer><div class="flex"><i class="dot"></i><small>${G.result ? "RESULT" : "NEXT RACE"}</small><span class="race">${G.r}R</span><i class="divider"></i>${courses[P.c]}</div><div class="flex"><small>BALANCE</small>所持金 <span class="race">${yen(G.money)}</span></div></footer></div>`;
+  P = cardAt(G.i);
+  app.innerHTML = `<div class="home${horseActive() ? " horse-title" : ""}"><header>${brand}${tools()}</header><div class="hero"><h1>競電</h1><div class="word">KEIDEN</div><div class="eyebrow">${eventHeadline()}</div>${btn("<span>" + "電券を買う" + ico('<path d="m5 5 7 7-7 7m8-14 7 7-7 7" stroke-width="3"/>') + "</span>", "open", "start")}${gate()}</div><footer><div class="flex"><i class="dot"></i><small>${G.result ? "RESULT" : "NEXT RACE"}</small><span class="race">${G.r}R</span><i class="divider"></i><span id="titleCourse">${courses[P.c]}</span></div><div class="flex"><small>BALANCE</small>所持金 <span class="race">${yen(G.money)}</span></div></footer></div>`;
 }
 dlg.addEventListener("close", () => {
   if (!live && !dlg.open && $("voiceCredit")) audio?.stopCommentary();
@@ -325,8 +350,15 @@ function toast(s) {
   document.body.append(b);
   setTimeout(() => b.remove(), 2100);
 }
+function routeStrip() {
+  return '<ol class="bayLine" aria-label="臨海副都心の経路">' +
+    join(itinerary, ([,name,kind]) =>
+      '<li><small>'+kind+'</small><b>'+name+'</b></li>') + '</ol>';
+}
 function head() {
-  return `<header><button class="homeLink" aria-label="タイトルへ戻る" data-act="home">${brand}</button><div class="flex"><span class="cash">${yen(G.money)}</span>${tools()}</div></header>${stored ? "" : "保存が無効。ブラウザの設定を確認してくれ。"}<main><div class="banner between"><div><h2>第 ${G.r} R　${grade(G.r) ? "G1　" : ""}${courses[P.c]}</h2>${weather[P.w]}　線路 ${track[P.w]}　${length(P.c) * 2} m ／ 2周　10編成</div>${G.result ? "" : btn(G.bets.length || G.top.length ? "発車する ▸" : "観戦する ▸", "go", "primary")}</div>`;
+  const bay = P.c === RINKAI;
+  const trip = bay ? "片道 " + length(P.c).toLocaleString("ja-JP") + " m" : length(P.c) * 2 + " m ／ 2周";
+  return `<header><button class="homeLink" aria-label="タイトルへ戻る" data-act="home">${brand}</button><div class="flex"><span class="cash">${yen(G.money)}</span>${tools()}</div></header>${stored ? "" : "保存が無効。ブラウザの設定を確認してくれ。"}<main><div class="banner between${bay ? ' bayBanner' : ''}"><div>${bay ? '<strong class="bayDate">12.31　／　湾岸特別競走</strong>' : ''}<h2>第 ${G.r} R　${grade(G.r) ? "G1　" : ""}${courses[P.c]}</h2>${weather[P.w]}　線路 ${track[P.w]}　${trip}　10編成</div>${G.result ? "" : btn(G.bets.length || G.top.length ? "発車する ▸" : "観戦する ▸", "go", "primary")}</div>${bay && !G.result ? routeStrip() : ""}`;
 }
 function num(n, fr = false) {
   let f = fr ? n : frame(n);
@@ -334,14 +366,14 @@ function num(n, fr = false) {
 }
 function paddock() {
   setMenu("paddock");
-  P = G.list[G.i];
+  P = cardAt(G.i);
   M = market(G);
   rankPopularity(P, M);
   const rescue = !orderTest && offer(G);
   save();
   app.innerHTML =
     head() + testBadge() +
-    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>停車駅 ① ／ ②</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><button class="voiceDetails" aria-haspopup="dialog">${names[x.id]}</button></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${testGrid(P, currentTestOrder(), x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><div class="between markHead"><h3>電券マークシート</h3>${rescue ? btn("一発逆転", "rescue", "rescue") : ""}</div><div id="sheet"></div><div id="bought"></div></section></div></main>`;
+    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>${P.c === RINKAI ? "指定停車駅" : "停車駅 ① ／ ②"}</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><button class="voiceDetails" aria-haspopup="dialog">${names[x.id]}</button></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${testGrid(P, currentTestOrder(), x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><div class="between markHead"><h3>電券マークシート</h3>${rescue ? btn("一発逆転", "rescue", "rescue") : ""}</div><div id="sheet"></div><div id="bought"></div></section></div></main>`;
   sheet();
   $("bought").innerHTML = slips();
 }
@@ -384,7 +416,7 @@ function sheet() {
       ? ""
       : `<div class="tabs">${join(top ? ["完全セレクト", "一部セレクト", "ランダム"] : count[t] > 1 ? ["通常", "ボックス", "フォーメーション"] : [], (s, i) => btn(s, "mode " + i, mode === i ? "on" : ""))}</div>
  <small>${["1着", "3着以内", "1・2着の枠順不同", "1・2着 順不同", "3着以内の2編成", "1・2着 順番通り", "上位3編成 順不同", "上位3編成 順番通り", "各レースの車番"][t]}　控除 ${cut[t]}%</small>
- ${A(n, (j) => `<div style="margin-top:8px">${top ? G.r + j + "R　" + courses[G.list[j].c] : mode === 1 ? "複数選択" : t === 2 ? "枠 " + (j + 1) : [5, 7].includes(t) ? j + 1 + "着" : j + 1 + "編成目"}</div><div class="nums">${A(t === 2 ? 8 : 10, (i) => btn(num(i + 1, t === 2), "mark " + j + " " + (i + 1), rows[j]?.includes(i + 1) ? "on" : "")).join("")}</div>`).join("")}
+ ${A(n, (j) => `<div style="margin-top:8px">${top ? G.r + j + "R　" + courses[cardAt(j).c] : mode === 1 ? "複数選択" : t === 2 ? "枠 " + (j + 1) : [5, 7].includes(t) ? j + 1 + "着" : j + 1 + "編成目"}</div><div class="nums">${A(t === 2 ? 8 : 10, (i) => btn(num(i + 1, t === 2), "mark " + j + " " + (i + 1), rows[j]?.includes(i + 1) ? "on" : "")).join("")}</div>`).join("")}
  ${top && mode ? btn(mode === 1 ? "空欄をランダムで埋める" : "再抽選", "random", "full") : ""}
  <div class="between"><select id="unit">${[1, 2, 3, 5, 10, 20, 50, 100].map((u) => "<option " + (u === unit ? "selected" : "") + ' value="' + u + '">' + yen(u * 100) + " / 点</option>").join("")}</select>${btn("クリア", "clear")}</div>
  <div class="between pad"><b>${ks.length} 点　${yen(cost)}</b>${ks.length ? btn(ks.length === 1 ? odds(G, M, t, ks[0]).toFixed(1) + " 倍" : "内訳", "detail") : ""}</div>
@@ -1598,10 +1630,8 @@ function start(buffer, grand) {
           ),
         );
       $("metrics").innerHTML =
-        "LAP " +
-        Math.max(1, Math.min(laps, 1 + Math.floor(a.d / length(P.c)))) +
-        " / " +
-        laps +
+        (P.c === RINKAI ? '<b class="bayLocator">' + locationName(x.d) + '</b><br>' :
+          "LAP " + Math.max(1, Math.min(laps, 1 + Math.floor(a.d / length(P.c)))) + " / " + laps) +
         "　残り " +
         Math.max(0, Math.round(rem)) +
         ' m<br><span class="race">' +
@@ -1691,6 +1721,7 @@ function finish(natural = false) {
     return;
   }
   settle(G, M, S.rank(), {testTop5: !!orderTest});
+  G.list[G.i].ranRinkai = P.c === RINKAI;
   save();
   release();
   const jackpot = isJackpot(G.result.paid);
@@ -1967,7 +1998,7 @@ document.addEventListener("click", async (e) => {
       modal(
         "<h2>TOP5　番組</h2>" +
           join(
-            G.list,
+            G.list.map((_, i) => cardAt(i)),
             (p, l) =>
               '<details class="slip"><summary>' +
               (G.r - G.i + l) +

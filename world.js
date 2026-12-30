@@ -1,3 +1,5 @@
+import { RINKAI, railRuns } from "./rinkai.js";
+import { bayPath, buildBay, bayCamera } from "./rinkai-world.js";
 import { horseActive, horseScene } from "./horses.js";
 import { makeStage } from "./stunt.js";
 import {
@@ -33,7 +35,10 @@ import {
 const V = (...a) => new T.Vector3(...a),
   pi = Math.PI;
 export function world(canvas, P, S, mission = null, raceOptions = null) {
-  const { c, w } = P,
+  const c = P.c,
+    bay = c === RINKAI,
+    route = bay ? bayPath() : null,
+    w = bay ? 1 : P.w,
     L = length(c),
     distance = L * (P.laps || 2),
     H = straight(c),
@@ -43,7 +48,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     scene = new T.Scene(),
     cam = new T.PerspectiveCamera(56, 1, 0.16, 1050);
   // The gallery remains unchanged. The special scene can expire mid-race.
-  const holiday = !!raceOptions && christmasActive();
+  const holiday = !bay && !!raceOptions && christmasActive();
   const heavySnow = holiday && !!raceOptions.grand;
   const hats = holiday ? santaGeometry() : null;
   const gl = new T.WebGLRenderer({
@@ -52,7 +57,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     powerPreference: "high-performance",
   });
   gl.toneMapping = T.ACESFilmicToneMapping;
-  gl.toneMappingExposure = night ? 0.86 : 1.01;
+  gl.toneMappingExposure = night ? 0.86 : bay ? 0.88 : 1.01;
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = T.PCFSoftShadowMap;
   const env = lightProbe(gl, night, w);
@@ -66,7 +71,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       ["#506983", "#b7c8d9"],
       ["#263648", "#90a2b6"],
     ][w];
-  scene.fog = new T.FogExp2(sky[1], [0.0016, 0.0026, 0.0036, 0.005][w]);
+  if (bay) sky = ["#123e72", "#97b5d5"];
+  scene.fog = new T.FogExp2(sky[1], bay ? 0.00154 : [0.0016, 0.0026, 0.0036, 0.005][w]);
   let dome = new T.Mesh(
     new T.SphereGeometry(870, 36, 24),
     new T.ShaderMaterial({
@@ -77,7 +83,16 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       },
       vertexShader:
         "varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `varying vec3 p;uniform vec3 topC,low;void main(){vec3 dir=normalize(p);gl_FragColor=vec4(mix(low,topC,smoothstep(0.,.48,dir.y))+pow(max(0.,dot(dir,normalize(vec3(.9,.23,.5)))),120.)*2.,1.);
+      fragmentShader: bay ? `varying vec3 p;uniform vec3 topC,low;
+      void main(){
+        vec3 ray=normalize(p);
+        float sun=clamp(dot(ray,normalize(vec3(.9,.18,.51))),0.,1.);
+        float haze=sin(ray.x*17.+ray.y*34.)*.06+cos(15.*ray.z-30.*ray.y)*.05;
+        vec3 sky=mix(low,topC,smoothstep(.015,.56,ray.y+haze*.38));
+        sky+=vec3(1.,.79,.53)*(.33*pow(sun,65.)+1.1*pow(sun,2100.));
+        gl_FragColor=vec4(sky,1.);
+        #include <colorspace_fragment>
+      }` : `varying vec3 p;uniform vec3 topC,low;void main(){vec3 dir=normalize(p);gl_FragColor=vec4(mix(low,topC,smoothstep(0.,.48,dir.y))+pow(max(0.,dot(dir,normalize(vec3(.9,.23,.5)))),120.)*2.,1.);
  #include <colorspace_fragment>
  }`,
     }),
@@ -136,6 +151,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
   resize();
   window.addEventListener("resize", resize);
   function path(d, l = 0, y = 0) {
+    if (route) return route(d,l,y);
     d = (((d + H / 2) % L) + L) % L;
     let side = d >= L / 2 ? -1 : 1;
     d %= L / 2;
@@ -164,7 +180,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     t.anisotropy = 4;
     return t;
   }
-  let land = tex(1024, 1024, (g) => {
+  let land = tex(bay ? 1 : 1024, bay ? 1 : 1024, (g) => {
+    if (bay) return;
     g.fillStyle = ["#212934", "#66795a", "#384f33", "#94a653"][c];
     g.fillRect(0, 0, 1024, 1024);
     for (let j = 0; j < 16; j++)
@@ -261,7 +278,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     base: std(),
     metal: std(0.58, 0.27, { map: metal }),
     glass: std(0.75, 0.09, { envMapIntensity: 1.45 }),
-    rail: std(0.85, wet ? 0.12 : 0.32),
+    rail: std(0.85, wet || bay ? 0.12 : 0.32),
     stone: std(0.12, wet ? 0.31 : 0.94, {
       map: rock,
       bumpMap: rock,
@@ -423,10 +440,10 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
   const dark = "#222a35",
     gray = "#8491a1",
     white = "#f2f7ff";
-  put(0, R / 4.6, -0.83, [1900, 0.6, 1600], white, "land");
+  if (!bay) put(0, R / 4.6, -0.83, [1900, 0.6, 1600], white, "land");
   // Survey both rails and the contact wire along the same turnout as the train.
   function trackRun(start, end, side, marker = null) {
-    const lane = (d) =>
+    const lane = typeof side === "function" ? side : (d) =>
       side * (0.5 + (marker === null ? 0 : offsetAt(d - marker)));
     for (let a = start; a < end; a += 2) {
       let b = Math.min(end, a + 2),
@@ -471,103 +488,110 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       run(0, 5.45, 0.034, 0.032, dark, "base");
     }
   }
-  for (const side of [-1, 1]) {
-    trackRun(0, L, side);
-    for (const u of stops)
-      trackRun(u * L + turnout.start, u * L + turnout.end, side, u * L);
-  }
-  for (let d = 0; d < L; d += 4) {
-    let seg = (l) => 4 * (path(d, l).turn ? 1 - (l * 4.6) / R : 1) + 0.18;
-    const station = stops.some((u) => Math.abs(d - u * L + 19) < 130);
-    const edge = station ? 3.76 : 1.48;
-    if (d % 24 === 0) {
-      for (let z of [-1, 1]) {
-        put(d, edge * z, 1.03, [0.49, 2.46, 0.47], gray);
-        put(d, edge * z, 3.7, [0.23, 8.2, 0.23], gray);
-        put(d, (edge - 0.08) * z, 5.8, [0.44, 0.17, 0.36], "#a5d4ff", "lit");
-      }
-      for (let y of [6.8, 7.45])
-        put(d, 0, y, [0.18, 0.15, edge * 9.2 + 0.3], gray);
-      for (let l of tracksAt(d, L)) put(d, l, 6.46, [0.06, 2, 0.065], dark);
+  let waterfront;
+  if (bay) {
+    for (const { from, to, lane, branch } of railRuns)
+      trackRun(from, to, lane, branch ? true : null);
+    waterfront = buildBay({scene, path, put, part, mats, pole, ball, box, wheel, tex, label, signals});
+  } else {
+    for (const side of [-1, 1]) {
+      trackRun(0, L, side);
+      for (const u of stops)
+        trackRun(u * L + turnout.start, u * L + turnout.end, side, u * L);
     }
-    if (d % 100 === 0)
-      for (let l of [-edge + 0.15, edge - 0.15]) {
-        put(d, l, 1.65, [0.14, 4, 0.14], gray);
-        put(d, l, 3.7, [0.29, 1.46, 0.55], dark);
-        signals.push({
-          d,
-          lights: A(3, (i) =>
-            put(
-              d - 0.17,
-              l,
-              4.15 - i * 0.45,
-              [0.16, 0.3, 0.3],
-              white,
-              "signal",
-              ball,
+    for (let d = 0; d < L; d += 4) {
+      let seg = (l) => 4 * (path(d, l).turn ? 1 - (l * 4.6) / R : 1) + 0.18;
+      const station = stops.some((u) => Math.abs(d - u * L + 19) < 130);
+      const edge = station ? 3.76 : 1.48;
+      if (d % 24 === 0) {
+        for (let z of [-1, 1]) {
+          put(d, edge * z, 1.03, [0.49, 2.46, 0.47], gray);
+          put(d, edge * z, 3.7, [0.23, 8.2, 0.23], gray);
+          put(d, (edge - 0.08) * z, 5.8, [0.44, 0.17, 0.36], "#a5d4ff", "lit");
+        }
+        for (let y of [6.8, 7.45])
+          put(d, 0, y, [0.18, 0.15, edge * 9.2 + 0.3], gray);
+        for (let l of tracksAt(d, L)) put(d, l, 6.46, [0.06, 2, 0.065], dark);
+      }
+      if (d % 100 === 0)
+        for (let l of [-edge + 0.15, edge - 0.15]) {
+          put(d, l, 1.65, [0.14, 4, 0.14], gray);
+          put(d, l, 3.7, [0.29, 1.46, 0.55], dark);
+          signals.push({
+            d,
+            lights: A(3, (i) =>
+              put(
+                d - 0.17,
+                l,
+                4.15 - i * 0.45,
+                [0.16, 0.3, 0.3],
+                white,
+                "signal",
+                ball,
+              ),
             ),
-          ),
-        });
+          });
+        }
+      if (inside(c, d / L)) {
+        for (let z of [-1, 1]) {
+          put(d, 3.06 * z, 4, [seg(3.06 * z), 10, 3], dark);
+          if (d % 12 === 0) put(d, 2.69 * z, 4, [3, 0.17, 0.2], "#ffb967", "lit");
+        }
+        put(d, 0, 10, [5.5, 3, 29], "#283141", "tunnelRoof");
+        if (d % 16 === 0)
+          for (let l of [-1, 1])
+            put(d, l, 8.4, [3, 0.12, 0.32], "#ffe6bb", "lit");
       }
-    if (inside(c, d / L)) {
+    }
+    for (let [a, b] of tunnels[c])
+      for (let u of [a, b]) {
+        put(u * L, 0, 12, [5, 7, 34], gray, "tunnelRoof");
+        for (let z of [-1, 1]) put(u * L, z * 3.25, 5, [5, 12, 5], gray);
+      }
+    for (let i = 0; i < 4; i++) {
+      let d = L * stops[i] - 19,
+        board = label("快速   " + stations[c][i] + "   ▶", "#060911", "#ffac27"),
+        sign = label(stations[c][i], "#fbfcff", "#10336a");
       for (let z of [-1, 1]) {
-        put(d, 3.06 * z, 4, [seg(3.06 * z), 10, 3], dark);
-        if (d % 12 === 0) put(d, 2.69 * z, 4, [3, 0.17, 0.2], "#ffb967", "lit");
-      }
-      put(d, 0, 10, [5.5, 3, 29], "#283141", "tunnelRoof");
-      if (d % 16 === 0)
-        for (let l of [-1, 1])
-          put(d, l, 8.4, [3, 0.12, 0.32], "#ffe6bb", "lit");
-    }
-  }
-  for (let [a, b] of tunnels[c])
-    for (let u of [a, b]) {
-      put(u * L, 0, 12, [5, 7, 34], gray, "tunnelRoof");
-      for (let z of [-1, 1]) put(u * L, z * 3.25, 5, [5, 12, 5], gray);
-    }
-  for (let i = 0; i < 4; i++) {
-    let d = L * stops[i] - 19,
-      board = label("快速   " + stations[c][i] + "   ▶", "#060911", "#ffac27"),
-      sign = label(stations[c][i], "#fbfcff", "#10336a");
-    for (let z of [-1, 1]) {
-      for (let j = -42; j <= 42; j += 6) {
-        let len = path(d + j).turn ? 6 * (1 - (z * 12.7) / R) + 0.2 : 6.15;
-        put(d + j, z * 2.76, 0.32, [len, 1.6, 8], "#9ca4ab");
-        put(d + j, z * 1.957, 1.16, [len, 0.05, 0.46], "#ffd530");
-        if (Math.abs(j) < 40) put(d + j, z * 2.76, 6, [len, 0.42, 8], gray);
-      }
+        for (let j = -42; j <= 42; j += 6) {
+          let len = path(d + j).turn ? 6 * (1 - (z * 12.7) / R) + 0.2 : 6.15;
+          put(d + j, z * 2.76, 0.32, [len, 1.6, 8], "#9ca4ab");
+          put(d + j, z * 1.957, 1.16, [len, 0.05, 0.46], "#ffd530");
+          if (Math.abs(j) < 40) put(d + j, z * 2.76, 6, [len, 0.42, 8], gray);
+        }
 
-      for (let j = -36; j <= 36; j += 9) {
-        put(d + j, z * 2.76, 3, [0.32, 6, 0.32], gray);
-        put(d + j, z * 2.29, 5.72, [6, 0.09, 0.16], "#fff1c4", "lit");
+        for (let j = -36; j <= 36; j += 9) {
+          put(d + j, z * 2.76, 3, [0.32, 6, 0.32], gray);
+          put(d + j, z * 2.29, 5.72, [6, 0.09, 0.16], "#fff1c4", "lit");
+        }
+        put(d - 14, z * 2.25, 4.78, [7, 1.22, 0.15], white, board);
+        put(d, z * 2.32, 3.9, [8, 1.5, 0.18], white, sign);
+        put(d + 30, z * 2.76, 5, [5, 10, 6], gray);
       }
-      put(d - 14, z * 2.25, 4.78, [7, 1.22, 0.15], white, board);
-      put(d, z * 2.32, 3.9, [8, 1.5, 0.18], white, sign);
-      put(d + 30, z * 2.76, 5, [5, 10, 6], gray);
+      put(d + 30, 0, 9.7, [5, 3, 26], white);
+      put(d + 30, 0, 10, [5.12, 1, 26], "#243856", "glass");
     }
-    put(d + 30, 0, 9.7, [5, 3, 26], white);
-    put(d + 30, 0, 10, [5.12, 1, 26], "#243856", "glass");
+    put(L * 0.04, 0, -0.08, [7, 0.16, 14], "#60656a");
+    for (let z of [-1, 1]) {
+      put(L * 0.04, 1.39 * z, 1.3, [0.18, 3.6, 0.2], "#ffc11b");
+      put(L * 0.04, 1.39 * z, 1, [7, 0.14, 0.12], "#ff5325");
+    }
+    for (let z of [-1, 1]) put(0, z * 1.67, 4, [0.43, 9, 0.55], gray);
+    for (let i = -3; i <= 3; i++)
+      put(0, i * 0.5, 8.4, [0.5, 1, 2.3], i % 2 ? white : dark);
+    put(
+      0,
+      0,
+      10,
+      [0.6, 2.3, 14],
+      white,
+      label("KEIDEN   FINISH", "#101822", "#ffcb33"),
+    );
   }
-  put(L * 0.04, 0, -0.08, [7, 0.16, 14], "#60656a");
-  for (let z of [-1, 1]) {
-    put(L * 0.04, 1.39 * z, 1.3, [0.18, 3.6, 0.2], "#ffc11b");
-    put(L * 0.04, 1.39 * z, 1, [7, 0.14, 0.12], "#ff5325");
-  }
-  for (let z of [-1, 1]) put(0, z * 1.67, 4, [0.43, 9, 0.55], gray);
-  for (let i = -3; i <= 3; i++)
-    put(0, i * 0.5, 8.4, [0.5, 1, 2.3], i % 2 ? white : dark);
-  put(
-    0,
-    0,
-    10,
-    [0.6, 2.3, 14],
-    white,
-    label("KEIDEN   FINISH", "#101822", "#ffcb33"),
-  );
   let torso = new T.CylinderGeometry(0.51, 0.38, 1, 7),
     limb = new T.CylinderGeometry(0.43, 0.53, 1, 6);
   for (let j = 0; j < 14; j++)
-    put(-35, -2.16 - j * 0.23, j * 0.53, [139, 1.3, 1.16], gray);
+    put(bay ? L-35 : -35, (bay ? -5.94 : -2.16) - j * 0.23, j * 0.53, [139, 1.3, 1.16], gray);
   const grinShape = new T.Shape();
   grinShape.moveTo(-0.5, 0.29);
   grinShape.quadraticCurveTo(0, 0.0, 0.5, 0.29);
@@ -592,6 +616,15 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
           ? -102 + (i % 170) * 0.79
           : L * stops[i % 4] - 19 + ((i % 43) - 21) * 1.6,
       y = row < 14 ? row * 0.53 + 0.7 : 1.2;
+    if (bay) {
+      if (row < 14) {
+        d += L;
+        l -= 3.78;
+      } else {
+        d = L - 108 + (i % 170) * .79;
+        l = 6 + (row - 14) * .33;
+      }
+    }
     if (
       row >= (mission ? 1 : 3) &&
       row <= 5 &&
@@ -757,7 +790,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       }
     }
   }
-  for (let d = 0; d < L; d += 12) {
+  if (!bay) for (let d = 0; d < L; d += 12) {
     for (let z of [-1, 1]) {
       if (c === 0 || c === 1) {
         put(d, z * 6.8, -0.43, [16, 0.1, 8], "#343e48");
@@ -798,7 +831,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       }
     }
   }
-  for (let i = 0; i < (c === 0 ? 780 : 1550); i++) {
+  if (!bay) for (let i = 0; i < (c === 0 ? 780 : 1550); i++) {
     let d = Math.random() * L,
       z = i % 2 ? 1 : -1,
       l = z * (12 + Math.random() * (z === 1 ? 12 : 39)),
@@ -979,7 +1012,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
             ? 350
             : 650;
     }
-    mesh.castShadow = b.items[0].parent != null || b.mat === "city";
+    mesh.castShadow = b.items[0].parent != null || b.mat === "city" || (bay && b.mat === "baySteel");
     mesh.receiveShadow = b.mat !== "lit";
     if (b.items[0].parent) mesh.frustumCulled = false;
     for (let it of b.items) {
@@ -1149,10 +1182,10 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     let t = S.time + film,
       u = (((x.d / L) % 1) + 1) % 1,
       rem = distance - x.d,
-      p = mode === 6 ? path(0) : path(x.d, x.lane),
+      p = mode === 6 ? path(bay ? L : 0) : path(x.d, x.lane),
       tun = mode !== 6 && inside(c, u);
     const clipOrigin =
-      mode === 6 ? 0 : Math.floor(x.d - (inspection?.center ?? 0));
+      mode === 6 ? (bay ? L : 0) : Math.floor(x.d - (inspection?.center ?? 0));
     if (clipOrigin !== lastClipOrigin) {
       lastClipOrigin = clipOrigin;
       let clips = 0;
@@ -1181,7 +1214,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       for (let n = 0; n <= j; n++) {
         let step = n === 0 ? 8 : 16.35;
         let lane = laneAt(a, d - step / 2);
-        let factor = path(d - step / 2, lane).turn ? 1 - (lane * 4.6) / R : 1;
+        const track = path(d - step / 2, lane);
+        let factor = track.turn ? 1 - lane * 4.6 * (track.curvature ?? 1 / R) : 1;
         let lateral = (laneAt(a, d) - laneAt(a, d - step)) * 4.6;
         d -= Math.sqrt(step * step - lateral * lateral) / factor;
       }
@@ -1190,7 +1224,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       car.position.copy(pt.pos);
       car.rotation.order = "YXZ";
       car.rotation.set(
-        (pt.turn ? 0.066 : 0) * (j === 2 ? -1 : 1),
+        (pt.bank ?? (pt.turn ? 0.066 : 0)) * (j === 2 ? -1 : 1),
         -pt.theta - yaw + (j === 2 ? pi : 0),
         0,
       );
@@ -1201,9 +1235,11 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         (inspection && !inspection.parade && a !== x) ||
         (a.end && a.d > distance + 130 && a !== x);
     }
-    for (let { d, lights } of signals) {
+    for (let { d, lights, lane } of signals) {
       let dist = Math.min(
-          ...S.cars.filter((a) => !a.out).map((a) => (((a.d - d) % L) + L) % L),
+          ...S.cars.filter((a) => !a.out).map((a) =>
+            bay ? (a.d >= d && Math.abs(laneAt(a,d)-lane) < .5 ? a.d-d : Infinity)
+                : (((a.d - d) % L) + L) % L),
         ),
         active = dist < 48 ? 0 : dist < 115 ? 1 : 2;
       lights.forEach((it, i) => {
@@ -1291,6 +1327,9 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       );
       target = at(-3.7, 0, 1.96);
     }
+    if (bay && !inspection) {
+      ({ pos, target } = bayCamera(path,x,mode,pos,target,cam.aspect));
+    }
     if (cut?.type === "collapse") {
       const dt = (now - cut.startedAt) / 1000;
       pos = path(4 + dt * 7, -3 - dt * 0.95, 6 + dt * dt * 2.65).pos;
@@ -1311,7 +1350,9 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
           ? inspection.center === 24.4 && cam.aspect < 0.69
             ? 54
             : 39
-          : m === 1
+          : bay && !mode
+            ? 51
+            : m === 1
             ? 41
             : 54;
     if (cam.fov !== fov) {
@@ -1362,9 +1403,10 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     dome.position.copy(pos);
     sun.position.copy(p.pos).add(V(52, 77, 38));
     sun.target.position.copy(p.pos);
-    sun.intensity = tun ? 0.04 : w ? 1.1 : night ? 1.33 : 2.6;
+    sun.intensity = tun ? 0.04 : bay ? (x.d>4170 ? .56 : 1.28) : w ? 1.1 : night ? 1.33 : 2.6;
     scene.environmentIntensity = tun ? 0.135 : night ? 0.83 : 0.97;
     if (winterOn) sun.intensity *= heavySnow ? 0.52 : 0.8;
+    waterfront?.draw(t,pos,mode === 6 ? L : x.d,mode === 4);
     rain.visible = !winterOn && (wet || c === 1) && !tun;
     rain.position.copy(pos);
     if (rain.visible) {
@@ -1448,7 +1490,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       cam,
       gl.domElement.height,
     );
-    const horseOn = !!raceOptions && horseActive();
+    const horseOn = !bay && !!raceOptions && horseActive();
     if (horseOn && !horses)
       horses = horseScene(scene, {
         grand: !!raceOptions.grand,

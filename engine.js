@@ -1,12 +1,18 @@
-export const courses = ["オフィス街", "住宅地", "トンネル", "田舎"],
+import {
+  RINKAI, FINISH, bridge, platforms, stationNames, rinkaiLane, rinkaiTracks,
+  rinkaiTurn, turnout, offsetAt, separated, yard, relief
+} from "./rinkai.js";
+export { turnout, offsetAt };
+export const courses = ["オフィス街", "住宅地", "トンネル", "田舎", "臨海副都心"],
   stations = [
     "中央ターミナル 虎ノ門ヒルズ前 新都心 汐留ベイ",
     "桜ヶ丘中央 つつじ台 緑町 光が丘",
     "山麓 峠ノ湯 奥谷 霧ヶ峰口",
     "田中 稲穂 上ノ原 かかし前",
+    stationNames.join(" "),
   ].map((x) => x.split(" ")),
-  weather = ["晴", "曇", "小雨", "雨"],
-  track = ["良", "良", "稍重", "重"],
+  weather = ["晴", "曇", "小雨", "雨", "小雪"],
+  track = ["良", "良", "稍重", "重", "稍重"],
   types = ["新幹線", "特急", "通勤形", "地下鉄", "レトロ"],
   names =
     "ハヤテスカイ ブルーアロー イエローサンダー コマチルージュ ナイトホーク アカイイナズマ サクラライナー ムラサキノユメ ゴールドラッシュ ミドリノカゼ オレンジバレット ウグイスマル アオゾラトレイン シルバーメテオ クロガネ号 ヤマビコ".split(
@@ -44,7 +50,7 @@ export const tickets = [
   A = (n, f) => Array.from({ length: n }, (_, i) => f(i)),
   rand = (s) => () =>
     (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
-export const length = (c) => [1800, 2100, 2300, 2540][c],
+export const length = (c) => [1800, 2100, 2300, 2540, FINISH][c],
   stops = [0.12, 0.36, 0.61, 0.85],
   tunnels = [
     [[0.44, 0.49]],
@@ -55,6 +61,7 @@ export const length = (c) => [1800, 2100, 2300, 2540][c],
       [0.66, 0.81],
     ],
     [[0.68, 0.78]],
+    [],
   ],
   inside = (c, u) => tunnels[c].some(([a, b]) => u >= a && u < b);
 export function program(seed, idx, history = {}) {
@@ -253,19 +260,9 @@ export function settle(G, M, order, { testTop5 = false } = {}) {
   G.money += paid;
   G.result = { order, pays, paid };
 }
-export const straight = (c) => [300, 510, 460, 710][c];
-// Each station has two through tracks and one platform loop per side.
-// All distances use the stop marker as the local origin.
-export const turnout = { start: -128, open: -84, close: 46, end: 90 };
-export function offsetAt(u) {
-  const { start, open, close, end } = turnout;
-  const t = Math.max(
-    0,
-    Math.min(1, (u - start) / (open - start), (end - u) / (end - close)),
-  );
-  return t * t * (3 - 2 * t);
-}
+export const straight = (c) => [300, 510, 460, 710, 0][c];
 export function tracksAt(d, L) {
+  if (L === FINISH) return rinkaiTracks(d);
   const u = ((d % L) + L) % L;
   const lanes = [-0.5, 0.5];
   for (const station of stops) {
@@ -285,6 +282,7 @@ export function gridSlot(seed, n) {
   return { row: Math.floor(i / 2), side: i % 2 ? 1 : -1 };
 }
 export function laneAt(x, d) {
+  if (x.loop === FINISH) return rinkaiLane(x,d);
   if (x.express) return x.side * 0.5;
   if (x.markers.length === 2)
     return (
@@ -301,6 +299,18 @@ const GAP = 56;
 // Guard both switches until the preceding rear car has cleared them.
 function advanceLimit(x, other) {
   let limit = other.d - GAP;
+  if (x.loop === FINISH) {
+    if (x.side !== other.side) {
+      // Hold a conflicting train before the single line. Release it only
+      // after the other train has cleared the far switch, including its tail.
+      if (limit >= bridge[3]) return Infinity;
+      return Math.max(bridge[0] - 12, limit);
+    }
+    if (separated(x,other)) return Infinity;
+    if (relief(x) !== relief(other) && limit >= yard + turnout.open &&
+        x.d <= yard + turnout.close && limit < yard + turnout.close)
+      return yard + turnout.close;
+  }
   for (let i = 0; i < x.markers.length; i++) {
     if (x.markers[i] === other.markers[i]) continue;
     for (const marker of [x.markers[i], other.markers[i]]) {
@@ -335,11 +345,11 @@ export function simulation(P, order = null) {
   let { c, w, laps = 2 } = P,
     L = length(c),
     r = rand(P.seed + 225),
-    grip = [1, 0.99, 0.93, 0.85][w],
+    grip = [1, 0.99, 0.93, 0.85, 0.95][w],
     time = 0;
   let cars = P.trains.map((x) => {
     const { row, side } = testGrid(P, testing ? order : null, x.n);
-    const stop =
+    const stop = c === RINKAI ? (testing ? reference.stop : x.stop) :
       laps === 2
         ? testing
           ? reference.stop
@@ -364,7 +374,7 @@ export function simulation(P, order = null) {
       loop: L,
       stop,
       express,
-      markers: stop.map((idx, lap) => (lap + stops[idx]) * L),
+      markers: stop.map((idx, lap) => c === RINKAI ? platforms[idx] : (lap + stops[idx]) * L),
       state: "発車待ち",
       lane: side * 0.5,
       vv: 0,
@@ -387,7 +397,8 @@ export function simulation(P, order = null) {
     let ranked = cars.filter((x) => !x.out).sort((a, b) => b.d - a.d);
     for (let x of ranked) {
       if (x.end) {
-        x.vv = 100;
+        // Terminal buffer stops are 128 m beyond the timing gantry.
+        x.vv = c === RINKAI ? Math.max(0, Math.min(x.vv, (L+100-x.d)*.9) - .25) : 100;
         x.d += x.vv * 0.05;
         continue;
       }
@@ -401,10 +412,10 @@ export function simulation(P, order = null) {
         continue;
       }
       let u = (((x.d / L) % 1) + 1) % 1,
-        turn = Math.abs((u % 0.5) * L - L / 4) < (L / 2 - straight(c)) / 2,
+        turn = c === RINKAI ? rinkaiTurn(x.d) : Math.abs((u % 0.5) * L - L / 4) < (L / 2 - straight(c)) / 2,
         remaining = laps * L - x.d,
         stop =
-          x.lap < laps ? (x.lap + stops[x.stop[x.lap]]) * L - x.d : Infinity,
+          x.lap < laps ? x.markers[x.lap] - x.d : Infinity,
         accel = (2.6 + (x.a - 60) * 0.125) * grip,
         brake = 8 * grip,
         max =
@@ -438,13 +449,13 @@ export function simulation(P, order = null) {
         if (
           other === x ||
           other.express ||
-          other.side !== x.side ||
+          (c !== RINKAI && other.side !== x.side) ||
           other.d < x.d ||
           other.d - x.d > 420
         )
           continue;
         if (other.d === x.d && other.n > x.n) continue;
-        const limit = advanceLimit(x, other);
+        const limit = testing && c === RINKAI && x.d > bridge[1] && !other.end ? other.d - GAP : advanceLimit(x, other);
         if (limit - x.d < clearance) {
           clearance = Math.max(0, limit - x.d);
           leaderSpeed = limit > other.d - GAP + 0.001 ? 0 : other.vv;
