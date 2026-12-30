@@ -1,3 +1,4 @@
+import { bayCinema, bayRoll } from "./bay-roll.js";
 // The song, captions, film cuts and rolling credits share one 210-second clock.
 export const duration = 210;
 export const staff = [
@@ -21,6 +22,9 @@ export const staff = [
     "TOP5・キャリーオーバー",
     "セーブデータ管理",
     "暗殺モード",
+    "一発逆転・ラストチャンス",
+    "全20話の記録と正規エンディング分岐",
+    "着順指定・TOP5の検証モード",
   ],
   [
     "3DCG & VISUAL EFFECTS",
@@ -33,6 +37,8 @@ export const staff = [
     "3D観客アニメーション",
     "爆発・パーティクル演出",
     "スローモーション演出",
+    "GⅠの発車演出・高額払戻の花火と立体文字",
+    "観客の襲撃・銀河崩壊・終点演出",
   ],
   [
     "CHARACTER MODELING",
@@ -44,6 +50,8 @@ export const staff = [
     "・Blender Python モデリング・運転台・テクスチャ",
     "Downed Driver",
     "・C++20 メッシュ・テクスチャ生成 / Blender 統合",
+    "運転士の着地ポーズ3種",
+    "・仰向け・横向き・うつ伏せ・靴の分離演出",
   ],
   [
     "BAD ENDING IMAGE",
@@ -67,6 +75,35 @@ export const staff = [
     "・VOICEVOX Nemo　男声1・2・3",
     "謎の女性の声",
     "・VOICEVOX Nemo　女声2",
+    "ラストチャンス特殊実況",
+    "・男性・女性ナレーション",
+    "臨海副都心のゲスト",
+    "・赤い目の飛行隊・橋を守る刑事",
+  ],
+  [
+    "SPECIAL EVENTS",
+    "期間限定イベント",
+    "Toyosato ／ OpenAI Codex",
+    "12.25　雪のクリスマス競走",
+    "12.27　競走馬と電車の共演",
+    "12.31　臨海副都心 GⅠ",
+    "・お台場・勝どき／晴海・豊洲・有明の周回競走",
+  ],
+  [
+    "LAST CHANCE",
+    "大晦日のラストチャンス",
+    "新橋と東ホールを結ぶ20往復",
+    "ヘリの自由飛行と空中戦",
+    "レインボーブリッジの単線運転",
+    "東京ビッグサイトの崩壊",
+    "東ホールの観客・薄い本・虹色の飛沫",
+  ],
+  [
+    "ENDING ART",
+    "大晦日版エンディング美術",
+    "お台場・有明と鉄道同人誌即売会",
+    "・背景原画　OpenAI Image Generation",
+    "・画面構成　OpenAI Codex",
   ],
   [
     "MUSIC",
@@ -77,6 +114,10 @@ export const staff = [
     "Night Runner ／ Odds in Blue",
     "通常競走ファンファーレ",
     "GⅠ競走ファンファーレ",
+    "終電ノイズ",
+    "・ラストチャンス専用ファンファーレ",
+    "高額払戻ファンファーレ",
+    "・音源　OpenAI Sound",
     "終幕のレクイエム",
     "明日ゆきの切符",
     "・歌唱　VOICEVOX Nemo　女声2・女声1",
@@ -95,9 +136,19 @@ export const staff = [
     "観客の歓声・悲鳴",
     "爆発・衝撃音",
     "実況音声編集",
+    "特殊実況26種・音程変化",
+    "ヘリのローター音・薄い本の衝突音",
   ],
-  ["VOICE SYNTHESIS", "音声合成", "VOICEVOX Nemo"],
-  ["USER INTERFACE", "画面設計・UIデザイン", "Toyosato", "OpenAI Codex"],
+  ["VOICE SYNTHESIS", "音声合成", "VOICEVOX Nemo", "OpenAI Sound"],
+  [
+    "USER INTERFACE",
+    "画面設計・UIデザイン",
+    "Toyosato",
+    "OpenAI Codex",
+    "・購入電券の的中表示・結果画像の共有",
+    "・メッセージ一覧・管理者設定",
+    "・ヘリ操縦パネル・レーダー・被弾表示",
+  ],
   [
     "DEVELOPMENT TECHNOLOGY",
     "使用技術",
@@ -110,12 +161,14 @@ export const staff = [
     "Python",
     "C++20",
     "FFmpeg",
+    "NumPy ／ SciPy",
+    "Playwright",
     "esbuild",
   ],
-  ["TYPOGRAPHY", "使用フォント", "Noto Sans JP", "Racing Sans One"],
+  ["TYPOGRAPHY", "使用フォント", "Noto Sans JP", "Noto Serif CJK JP", "Racing Sans One"],
   ["QUALITY ASSURANCE", "動作検証・デバッグ", "Toyosato", "OpenAI Codex"],
   ["DEVELOPMENT SUPPORT", "開発支援", "OpenAI ChatGPT", "OpenAI Codex"],
-  ["HOSTING", "配信・公開", "GitHub"],
+  ["HOSTING", "配信・公開", "GitHub Pages", "GitHub Actions"],
   ["EXECUTIVE PRODUCER", "製作総指揮", "Toyosato"],
 ];
 export const lyrics = [
@@ -165,7 +218,8 @@ function envelope(t, start, end, fade = 1.1) {
   return u * u * (3 - 2 * u);
 }
 // CSS receives a single transform for the entire roll, including on rotation.
-export function createCredits(host) {
+export function createCredits(host, bay = null) {
+  const timeline = bay ? bayRoll : frames;
   host.innerHTML = `<section class="credits">
    <div class="cinema" aria-hidden="true"></div>
    <div class="rollWindow"><div class="staffRoll">${staff
@@ -187,6 +241,7 @@ export function createCredits(host) {
     special = find(".special"),
     fiction = find(".fiction"),
     thanks = find(".thank");
+  const harbour = bay && bayCinema(film, bay);
   let shot = -1,
     video,
     last = -1;
@@ -241,10 +296,11 @@ export function createCredits(host) {
   }
   function paint(t) {
     const i =
-      t >= 174 ? -1 : frames.reduce((ix, [a], j) => (t >= a ? j : ix), -1);
-    if (shot !== i) change(i, t);
+      t >= 174 ? -1 : timeline.reduce((ix, [a], j) => (t >= a ? j : ix), -1);
+    if (harbour) harbour.paint(i, t);
+    else if (shot !== i) change(i, t);
     film.style.opacity =
-      i < 0 ? 0 : envelope(t, frames[i][0], frames[i + 1]?.[0] ?? 174, 1.32);
+      i < 0 ? 0 : envelope(t, timeline[i][0], timeline[i + 1]?.[0] ?? 174, 1.32);
     if (t <= 174) {
       const u = clamp(t / 171);
       roll.style.transform = `translate3d(0,calc(${(1 - u) * 100}cqh - ${u * 100}%),0)`;
@@ -261,9 +317,9 @@ export function createCredits(host) {
     subtitle.style.opacity =
       line < 0 ? 0 : envelope(t, lyrics[line][0], lyrics[line][0] + 6, 0.35);
   }
-  return { paint, pause, resume, remove };
+  return { paint, pause, resume, remove() { harbour?.remove(); remove(); } };
 }
-export async function playCredits(host, audio, song) {
+export async function playCredits(host, audio, song, bay = null) {
   // Loading started at impact. Don't hold on black if the network stalls.
   let timeout;
   const score = await Promise.race([
@@ -272,7 +328,7 @@ export async function playCredits(host, audio, song) {
       timeout = setTimeout(resolve, 4000);
     }),
   ]).finally(() => clearTimeout(timeout));
-  const roll = createCredits(host);
+  const roll = createCredits(host, bay);
   let frame,
     elapsed = 0,
     since,

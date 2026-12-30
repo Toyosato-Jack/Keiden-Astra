@@ -7,7 +7,7 @@ import fs from "node:fs";
 const source = fs.readFileSync("app.js", "utf8").replace(
   /import \{ world \} from .*?;/,
   "const world=()=>({draw:()=>Array.from({length:10},()=>({length:()=>5,x:0})),dispose(){}});",
-);
+).replace("prepared = v;", "prepared = v; window.musicReady = true;");
 const script = buildSync({
   stdin: { contents: source, resolveDir: process.cwd() },
   loader: { ".mp3": "dataurl" }, bundle: true, minify: true, write: false
@@ -40,7 +40,9 @@ try {
   const name=await p.locator(".banner h2").textContent();
   await click("go");
   await p.waitForSelector(".parade",{state:"attached",timeout:30000});
-  await p.waitForTimeout(250);
+  // Advancing the synthetic clock before decoding completes freezes the tour
+  // on the first train. Match the in-game start condition on slow devices.
+  await p.waitForFunction(() => window.musicReady === true, undefined, { polling: 50, timeout: 60000 });
   const seen=await p.evaluate(() => {
     jump(0);
     const featured=new Set();

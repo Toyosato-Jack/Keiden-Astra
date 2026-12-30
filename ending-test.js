@@ -2,6 +2,7 @@
 import { chromium } from "playwright-core";
 import bin from "@sparticuz/chromium";
 import assert from "node:assert/strict";
+import { staff } from "./credits.js";
 import { idolPoses } from "./idol-flight.js";
 import { assign, finalStake } from "./last.js";
 import { makeContract, prompts } from "./contract.js";
@@ -157,6 +158,8 @@ try {
     return route.fulfill({ path: filename });
   });
   await p.addInitScript(() => {
+    // This suite exercises the standard course. air-ui-test covers December 31.
+    Date.now = () => Date.parse("2026-12-30T00:00:00Z");
     // Control the frame clock without changing any game logic or sending shares.
     window.tick = 0;
     window.clips = [];
@@ -423,7 +426,7 @@ try {
     await p.waitForSelector(".credits", { state: "attached" });
     assert.equal(await p.locator(".epilogue").count(), 0);
     assert.ok(Math.abs((await p.evaluate(() => window.song)) - 210) < 0.08);
-    assert.equal(await p.locator(".staffRoll h3").count(), 20);
+    assert.deepEqual(await p.locator(".staffRoll h3").allTextContents(), staff.map(([en]) => en));
     const start = await p.evaluate(() => window.tick);
     for (const t of [
       13, 25, 45, 60, 82, 95, 110, 132, 149, 161, 178, 190, 202,

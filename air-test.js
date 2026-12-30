@@ -79,30 +79,34 @@ for (let n = 1; n <= 12; n++) {
   worst = Math.max(worst, idol.end);
 }
 assert.ok(queued > 0 && bumps > 0);
-const heli = flightState(() => 0.5),
-  car = { s: 111, dir: 1 };
+const heli = flightState(() => 0.5);
 for (let j = 0; j < 10000 && heli.hits < 30; j++) {
-  const { lost } = advanceFlight(heli, 0.05, car);
+  const { lost } = advanceFlight(heli, 0.05);
   assert.equal(lost, heli.hits >= 30);
 }
 assert.equal(heli.hits, 30);
 assert.ok(heli.clock < 200);
 const pilot = flightState(() => 0.4);
 for (let i = 0; i < 50; i++) {
-  advanceFlight(pilot, 0.05, { s: i * 13.8, dir: 1 });
-  assert.ok(pilot.free);
+  advanceFlight(pilot, 0.05);
   assert.equal(pilot.s, 0);
 }
 pilot.wave = [{ at: pilot.clock + 0.18, side: 0 }];
 dodge(pilot);
 assert.equal(dodge(pilot), false);
-advanceFlight(pilot, 0.21, car);
+advanceFlight(pilot, 0.21);
 assert.equal(pilot.hits, 0);
 pilot.axisX = 1;
 pilot.axisY = 1;
-advanceFlight(pilot, 1.5, car);
-assert.ok(pilot.free && pilot.s > car.s);
+advanceFlight(pilot, 1.5);
+assert.equal(pilot.s, 855);
+pilot.axisX = pilot.axisY = 0;
+advanceFlight(pilot, .5);
+assert.equal(pilot.s, 855);
+pilot.axisY = -1;
+advanceFlight(pilot, .5);
+assert.equal(pilot.s, 570);
 pilot.wave = [{ at: pilot.clock + 0.02, side: 0 }];
-advanceFlight(pilot, 0.04, car);
+advanceFlight(pilot, 0.04);
 assert.equal(pilot.hits, 0);
 console.log({ races: 12, legs, queued, bumps, worst });

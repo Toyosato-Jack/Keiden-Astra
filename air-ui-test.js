@@ -8,12 +8,13 @@ import { idolPoses } from "./idol-flight.js";
 import { assign } from "./last.js";
 import { finale } from "./ending.js";
 import { bookTimes } from "./air-finale.js";
+import { lateralReach } from "./air-race.js";
 import { FINISH } from "./rinkai.js";
 const src = fs
   .readFileSync("app.js", "utf8")
   .replace(
     "W = world(canvas, P, sceneState, mission, { grand });",
-    "W = world(canvas, P, sceneState, mission, { grand }); window.testRace={ S, W, mission, sceneState, shoot, move:c=>{selected=c} };",
+    "W = world(canvas, P, sceneState, mission, { grand }); window.testRace={ S, W, mission, sceneState, shoot, selected:()=>selected };",
   );
 const js = buildSync({
   stdin: { contents: src, resolveDir: process.cwd() },
@@ -38,7 +39,7 @@ try {
     hasTouch: true,
     isMobile: true,
   });
-  p.setDefaultTimeout(49000);
+  p.setDefaultTimeout(120000);
   const errors = [];
   p.on("pageerror", (e) => {
     console.log(e.message, e.stack?.slice(0, 280));
@@ -50,8 +51,13 @@ try {
       errors.push(e.text());
     }
   });
+  const bayAssets = new Set();
   await p.route("**/*", (r) => {
     const name = new URL(r.request().url()).pathname.slice(1);
+    if (["bay-odaiba.webp", "bay-fair.webp"].includes(name)) {
+      bayAssets.add(name);
+      return r.fulfill({ path: name, contentType: "image/webp" });
+    }
     return name === "index.html"
       ? r.fulfill({ contentType: "text/html", body: html })
       : ["train_driver.glb", ...idolPoses].includes(name)
@@ -85,7 +91,7 @@ try {
   await click("returnLast");
   const shot = async (name) => {
     if (process.env.FLIGHT_PREVIEW)
-      await p.screenshot({ path: process.env.FLIGHT_PREVIEW + "/" + name + ".jpg", quality: 87 });
+      await p.screenshot({ path: process.env.FLIGHT_PREVIEW + "/" + name + ".jpg", quality: 87, timeout: 120000 });
   };
   const step = async (ms = 60) => {
     await p.evaluate((ms) => jump(window.ms + ms), ms);
@@ -100,9 +106,11 @@ try {
   assert.match(await p.locator("dialog").innerText(), /20往復/);
   await click("close");
   await click("go");
-  await p.waitForSelector(".parade");
+  await p.waitForSelector(".parade", { state: "attached" });
   await p.waitForFunction(() => !!window.testRace && !!window.frame, undefined, { polling: 50 });
   await jump(0);
+  assert.equal(await p.locator(".tourName").innerText(), "H-31　新橋 SL 広場前");
+  await shot("start");
   // Jump past the actual fanfare and countdown even on a cold audio decode.
   for (let i = 1; i <= 5 && !(await p.evaluate(() => testRace.mission.started)); i++)
     await jump(i * 18000);
@@ -113,38 +121,34 @@ try {
   assert.match(await p.locator("#range").innerText(), /自由飛行/);
   await shot("helicopter");
   for (let i = 0; i < 3; i++) await step(460);
-  // The leader has left Shimbashi, but no tracking request has been made.
+  // The leaderboard is read-only. Neither tapping it nor the old R shortcut
+  // can attach a helicopter to a moving train.
   assert.ok(await p.evaluate(() => testRace.S.rank()[0].s > 200));
-  const isIdle = () =>
-    p.evaluate(() => testRace.mission.flight.free && testRace.mission.flight.s === 0);
-  assert.ok(await isIdle());
-  assert.ok(await p.locator(".attach").isHidden());
+  const position = () => p.evaluate(() => testRace.mission.flight.s);
+  assert.equal(await position(), 0);
+  assert.equal(await p.locator("#board .airRank").count(), 10);
+  assert.equal(await p.locator('#board [data-act^="follow"], [data-act="attach"]').count(), 0);
+  const row = await p.locator("#board .airRank").first().boundingBox();
+  await p.touchscreen.tap(row.x + row.width / 2, row.y + row.height / 2);
   await p.keyboard.press("r");
-  await step(10);
-  assert.ok(await isIdle());
-  await click("follow " + job.idol);
-  await step(20);
-  const held = await p.evaluate(() => testRace.mission.flight.s);
-  assert.ok(held > 100);
-  await click("follow " + job.idol);
-  await step(140);
-  assert.ok(
-    await p.evaluate((s) => testRace.mission.flight.free && testRace.mission.flight.s === s, held),
-  );
-  await shot("released");
+  await step(120);
+  assert.equal(await p.evaluate(() => testRace.selected()), 0);
+  assert.equal(await position(), 0);
   console.log("mobile HUD and helicopter");
   const move = async (n, d) => {
     await p.evaluate(
-      ([n, d]) => {
-        const { S, sceneState, move, mission } = testRace;
-        move(n);
-        mission.flight.free = false;
+      ([n, d, reach]) => {
+        const { S, sceneState, mission } = testRace;
         const a = S.cars[n - 1];
         a.d = d;
         sceneState.tick();
         sceneState.sample(0);
+        // Place the test helicopter once. It will not move with the train.
+        const sample = sceneState.cars[n - 1];
+        mission.flight.s = sample.s;
+        mission.flight.side = sample.lane / reach;
       },
-      [n, d],
+      [n, d, lateralReach],
     );
     await step(1);
   };
@@ -171,13 +175,15 @@ try {
   assert.ok(await p.evaluate(() => testRace.mission.flight.evade > 0));
   await step(480);
   assert.equal(await p.evaluate(() => testRace.mission.flight.hits), 0);
+  const beforeMove = await position();
   await p.keyboard.down("w");
   await step(35);
   await p.keyboard.up("w");
-  assert.ok(await p.evaluate(() => testRace.mission.flight.free));
-  await click("attach");
-  await step(35);
-  assert.ok(await p.evaluate(() => !testRace.mission.flight.free));
+  const stopped = await position();
+  assert.ok(stopped > beforeMove);
+  await p.keyboard.press("r");
+  await step(120);
+  assert.equal(await position(), stopped);
   await p.evaluate(() => {
     const f = testRace.mission.flight;
     f.evade = 0;
@@ -288,7 +294,15 @@ try {
       await step(910);
       assert.equal(await p.locator(".fadeOut").evaluate((e) => getComputedStyle(e).opacity), "1");
       await shot(kind + "-black");
+      // A late finish must keep the edition in which the race was started.
+      assert.equal(bayAssets.size, 0);
+      await p.evaluate(() => { Date.now = () => Date.parse("2027-01-01T00:00:01+09:00"); });
+      const backgrounds = ["bay-odaiba.webp", "bay-fair.webp"].map((file) =>
+        p.waitForResponse((r) => r.url().endsWith("/" + file) && r.ok(), { timeout: 30000 })
+      );
       await step(620);
+      await Promise.all(backgrounds);
+      assert.equal(bayAssets.size, 2);
       await p.locator("#cinematic").waitFor({ state: "attached", timeout: 15000 });
       assert.equal(await p.locator("#horror").count(), 0);
     }

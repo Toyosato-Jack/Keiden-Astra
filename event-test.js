@@ -58,6 +58,8 @@ try {
       : r.abort(),
   );
   await p.addInitScript(() => {
+    // This suite exercises the standard course. air-ui-test covers December 31.
+    Date.now = () => Date.parse("2026-12-30T00:00:00Z");
     window.ms = 0;
     performance.now = () => window.ms;
     window.requestAnimationFrame = (f) => {

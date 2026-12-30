@@ -1,6 +1,7 @@
+import { bayStills } from "./bay-roll.js";
 import { bookTimes, sprayLens } from "./air-finale.js";
 import { flightState, shotBlocked, specialJob } from "./air-race.js";
-import { installFlight, flightHud, resetFlight, announce, rules as airRules } from "./air-hud.js";
+import { installFlight, flightHud, announce, rules as airRules } from "./air-hud.js";
 import { circuitFor, circuitLine, circuitPlace } from "./bay-courses.js";
 import {
   RINKAI, rinkaiActive, rinkaiOverride, setRinkaiOverride,
@@ -979,7 +980,7 @@ function missionHud() {
   hud.classList.add("nightOps");
   $("cam").selectedIndex = 6;
   hud.insertAdjacentHTML("beforeend", aimUI(job, btn, num));
-  if(mission.flight) installFlight(hud,mission.flight,btn);
+  if(mission.flight) installFlight(hud,mission.flight);
   for (const a of ["aim", "cover"]) act(a).disabled = false;
 }
 function controls() {
@@ -1293,6 +1294,8 @@ async function endWorld() {
   scrambleRestart(app.querySelector(".restartGlitch"));
 }
 async function finishIdol(cut) {
+  // Preserve the race variant through release(), including a midnight finish.
+  const bay = mission?.flight ? bayStills() : null;
   const race = job.r;
   release();
   S = null;
@@ -1320,7 +1323,7 @@ async function finishIdol(cut) {
       lossImage = null;
     }
     lossText += "　これが正規のエンディングです";
-    await playCredits(app, audio, cut.song ?? audio?.prepareSong());
+    await playCredits(app, audio, cut.song ?? audio?.prepareSong(), bay);
     app.innerHTML =
       '<div class="terminus"><div><h2>終　点</h2><p>引き続きの賭博は、できません</p></div>' +
       btn("共有", "darkshare") +
@@ -1593,7 +1596,7 @@ function start(buffer, grand) {
     let loc;
     if(mission?.flight&&!onTour){
       const camTrain=sceneState.cars[x.n-1];
-      if(flightHud(mission,dt,camTrain,sceneState.cars,audio,selected)){
+      if(flightHud(mission,dt,camTrain,sceneState.cars,audio)){
         collapseStart(now);
         requestAnimationFrame(loop);return;
       }
@@ -1606,16 +1609,17 @@ function start(buffer, grand) {
       // Keep the music and countdown unchanged: ten shots in 70%, title in 30%.
       const tourEnd = 0.7;
       const titlePhase = progress >= tourEnd;
-      const {
-        x: train,
-        index,
-        phase,
-      } = tourShot(sceneState.cars, Math.min(1, progress / tourEnd));
+      const shot = mission?.flight ? null : tourShot(sceneState.cars, Math.min(1, progress / tourEnd));
       const sign = splash.querySelector(".tourName");
       const title = splash.querySelector(".g1Title");
-      if (sign.dataset.train !== String(train.n)) {
-        sign.dataset.train = train.n;
-        sign.innerHTML = num(train.n) + " " + names[train.id];
+      if (!shot) {
+        if (!sign.dataset.train) {
+          sign.dataset.train = "heli";
+          sign.textContent = "H-31　新橋 SL 広場前";
+        }
+      } else if (sign.dataset.train !== String(shot.x.n)) {
+        sign.dataset.train = shot.x.n;
+        sign.innerHTML = num(shot.x.n) + " " + names[shot.x.id];
       }
       if (titlePhase && title.hidden) {
         title.hidden = false;
@@ -1649,7 +1653,9 @@ function start(buffer, grand) {
         title.style.setProperty("--grade-rz", dance * 8 + "deg");
       }
       splash.style.setProperty("--progress", Math.max(0, progress));
-      loc = W.draw(train, 1, { parade: true, index, phase }, null);
+      loc = shot
+        ? W.draw(shot.x, 1, { parade: true, index: shot.index, phase: shot.phase }, null)
+        : W.draw(sceneState.cars[0], 6, null, null);
     } else loc = W.draw(sceneState.cars[x.n - 1], +$("cam").value, null, look);
     if (!running && ready) {
       if (startAt === null) {
@@ -1698,21 +1704,13 @@ function start(buffer, grand) {
         '</b><div class="bar"><div style="width:' +
         Math.min(100, (a.d / D) * 100) +
         '%"></div></div></div>' +
-        join(rank, (y, i) =>
-          btn(
-            i +
-              1 +
-              " " +
-              num(y.n) +
-              "<b>" +
-              names[y.id] +
-              "</b><small>" +
-              (y.end ? "着" : Math.round(y.vv * 3.6)) +
-              "</small>",
-            "follow " + y.n,
-            selected === y.n ? "on" : "",
-          ),
-        );
+        join(rank, (y, i) => {
+          const row = (i + 1) + " " + num(y.n) + "<b>" + names[y.id] + "</b><small>" +
+            (y.end ? "着" : Math.round(y.vv * 3.6)) + "</small>";
+          return mission?.flight
+            ? '<span class="airRank">' + row + '</span>'
+            : btn(row, "follow " + y.n, selected === y.n ? "on" : "");
+        });
       $("metrics").innerHTML =
         (circuitFor(P.c) ? '<b class="bayLocator">'+circuitPlace(circuitFor(P.c), x.d)+'</b><br>' : '') +
         (P.c === RINKAI ? '<b class="bayLocator">' + locationName(P.air?x.s:x.d) + '</b><br>' :
@@ -1941,12 +1939,6 @@ document.addEventListener("click", async (e) => {
       break;
     case "darkshare":
       darkShare();
-      break;
-    case "attach":
-      if (mission?.flight && selected) {
-        resetFlight(mission.flight, selected);
-        centerView();
-      }
       break;
     case "cover":
       if(mission?.flight){
@@ -2204,12 +2196,8 @@ document.addEventListener("click", async (e) => {
       else start(audio?.prepare(grade(G.r), P.trains), grade(G.r));
       break;
     case "follow":
-      if (S.cars[i - 1].out) break;
+      if (mission?.flight || S.cars[i - 1].out) break;
       selected = selected === i ? 0 : i;
-      if (mission?.flight) {
-        resetFlight(mission.flight, selected);
-        centerView();
-      }
       break;
     case "speed":
       speed = i;

@@ -180,9 +180,6 @@ export function flightState(random = Math.random) {
     axisY: 0,
     keys: new Set(),
     s: 0,
-    dir: 1,
-    // The leader is used for timing, never as an implicit helicopter target.
-    free: true,
     next: 5 + random() * 3,
     wave: [],
     hits: 0,
@@ -202,19 +199,17 @@ export function dodge(f) {
   f.roll = f.side > 0 ? -1 : 1;
   return true;
 }
-export function advanceFlight(f, dt, focus) {
+export const lateralReach = 4.8;
+export function advanceFlight(f, dt) {
   f.clock += dt;
   for (const name of ["evade", "ready", "protect", "flash", "alert", "evaded"])
     f[name] = Math.max(0, f[name] - dt);
   const held = (k, c) => Number(f.keys.has(k) || f.keys.has(c));
   const dx = f.axisX + held("ArrowRight", "KeyD") - held("ArrowLeft", "KeyA");
   const dy = f.axisY + held("ArrowUp", "KeyW") - held("ArrowDown", "KeyS");
-  if (dy && !f.free) {
-    f.free = true;
-    f.dir = focus.dir;
-  }
-  f.s = f.free ? Math.min(FINISH, Math.max(0, f.s + dy * 570 * f.dir * dt)) : focus.s;
-  if (!f.free) f.dir = focus.dir;
+  // The controls are always relative to the two termini. Trains can reverse
+  // without moving or turning the player's helicopter.
+  f.s = Math.min(FINISH, Math.max(0, f.s + dy * 570 * dt));
   f.side = Math.max(-1, Math.min(1, f.side + dx * dt * 2.3));
   f.bank = f.side + (f.evade > 0 ? f.roll * Math.sin((Math.PI * f.evade) / 1.45) * 1.35 : 0);
   let shout = false;

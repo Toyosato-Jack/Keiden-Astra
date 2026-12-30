@@ -17,6 +17,7 @@ import payoutMusic from "./jackpot.mp3";
 import rageClip from "./collapse-rage.mp3";
 import collapseCry from "./collapse-cry.mp3";
 import g1Music from "./g1.mp3";
+import lastMusic from "./last-fanfare.mp3";
 import regularMusic from "./race.mp3";
 import requiemMusic from "./requiem.mp3";
 import scream from "./ending-scream.mp3";
@@ -362,7 +363,7 @@ export function sound() {
       resume();
       if (!special) this.preparePayout();
       const [track] = await Promise.all([
-        loadTrack(g1 ? g1Music : regularMusic),
+        loadTrack(special ? lastMusic : g1 ? g1Music : regularMusic),
         // Ordinary races are unchanged; last chance requires only its own clips.
         special ? this.prepareChaos() : broadcast.prepare(trains),
       ]);
@@ -432,46 +433,17 @@ export function sound() {
         source.disconnect();
       };
     },
-    fanfare(buffer, distorted = false) {
+    fanfare(buffer, special = false) {
       stopMusic();
       broadcast.stop();
       if (!buffer) {
-        song([392, 523, 659, 784, 659, 784, 1046]);
+        if (!special) song([392, 523, 659, 784, 659, 784, 1046]);
         return;
       }
       current = c.createBufferSource();
       current.buffer = buffer;
-      if (distorted) {
-        // Keep the playhead at the normal rate so the cut to the countdown is exact.
-        const shaper = c.createWaveShaper(),
-          tone = c.createBiquadFilter(),
-          mix = c.createGain();
-        shaper.curve = Float32Array.from(
-          { length: 1024 },
-          (_, i) =>
-            0.62 * Math.tanh((i / 512 - 1) * 4) + 0.16 * Math.sin(i * 0.042),
-        );
-        tone.type = "bandpass";
-        tone.Q.value = 0.9;
-        mix.gain.value = 0.82;
-        for (let i = 0; i < buffer.duration * 8; i++)
-          tone.frequency.setValueAtTime(
-            [435, 2700, 942, 3900, 647, 1640, 302, 4880][
-              (i * 7 + Math.floor(i / 4)) % 8
-            ],
-            c.currentTime + i / 8,
-          );
-        current.connect(shaper).connect(tone).connect(mix).connect(master);
-        const ring = c.createOscillator(),
-          crush = c.createGain();
-        crush.gain.value = 0.19;
-        ring.type = "triangle";
-        ring.frequency.value = 121;
-        current.connect(crush).connect(master);
-        ring.connect(crush.gain);
-        ring.start();
-        ring.stop(c.currentTime + buffer.duration);
-      } else current.connect(master);
+      // The corrupted track is mixed offline, with exactly the G1 sample count.
+      current.connect(master);
       current.start();
     },
     spectacle(t, collapse) {

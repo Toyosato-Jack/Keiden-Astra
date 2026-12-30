@@ -1,7 +1,7 @@
 import * as T from "three";
 import { helicopter, character, rocket } from "./air-models.js";
 import { FINISH } from "./rinkai.js";
-import { airLane } from "./air-race.js";
+import { airLane, lateralReach } from "./air-race.js";
 const V = (...p) => new T.Vector3(...p),
   tau = 2 * Math.PI,
   clamp = (t) => Math.min(1, Math.max(0, t));
@@ -224,19 +224,12 @@ export function airScene(scene, cam, path, mission, stage) {
       }
       // Hold the shot until the driver's close-up takes over.
       if (!rig.visible && !(cut?.type === "idol" && !cut.directing)) return;
-      const center = f.free ? f.s : x.s;
-      const lane = f.free ? 0 : airLane(x, center);
-      const strafe = f.bank;
+      // Move the helicopter and its sight together, including across all ten
+      // finish tracks. Only manual look input changes the sight angle.
+      const lane = f.side * lateralReach + (f.bank - f.side) * 2.16;
       const distance = mission.aim ? 22 : 34;
-      // Follow the physical centre through both cab changes. Aiming is independent of roll.
-      target.copy(path(center, lane, 2.22).pos);
-      pos.copy(
-        path(
-          center - f.dir * distance,
-          lane + (1.76 + strafe * 2.16) * f.dir,
-          mission.aim ? 20 : 26,
-        ).pos,
-      );
+      target.copy(path(f.s, lane, 2.22).pos);
+      pos.copy(path(f.s - distance, lane + 1.76, mission.aim ? 20 : 26).pos);
       if (!reduce) pos.y += Math.sin(f.clock * 2.83) * 0.39 + f.flash * Math.sin(now * 0.08) * 2.3;
     },
     draw(t) {
