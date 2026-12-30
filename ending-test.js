@@ -2,6 +2,7 @@
 import { chromium } from "playwright-core";
 import bin from "@sparticuz/chromium";
 import assert from "node:assert/strict";
+import { idolPoses } from "./idol-flight.js";
 import { assign, finalStake } from "./last.js";
 import { makeContract, prompts } from "./contract.js";
 import {
@@ -145,7 +146,7 @@ try {
           "journey-" + n + ".mp4",
         ]),
         "train_driver.glb",
-        "train_driver_downed.glb",
+        ...idolPoses,
         "IMG_5482.jpeg",
         "IMG_5484.jpeg",
         "IMG_5485.jpeg",

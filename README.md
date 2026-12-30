@@ -4,9 +4,19 @@
 
 ## 起動
 
-index.html を WebGL2 対応ブラウザで開く。書体、Three.js、実況、台詞、ファンファーレは組み込み済み。スマホではファイルプレビューが JavaScript を実行しないことがあるので、Web サーバーで配信した URL をブラウザで開く。ギャンブルモードは index.html 単独で動く。暗殺モードは index.html と同じフォルダに train_driver.glb、train_driver_downed.glb、IMG_5482.jpeg、IMG_5484.jpeg、IMG_5485.jpeg、terminus-angel.jpeg、last-train.mp3、memory-0～2.webp、journey-0～2.mp4 を配置して HTTP または HTTPS で配信する。
+index.html を WebGL2 対応ブラウザで開く。書体、Three.js、実況、台詞、ファンファーレは組み込み済み。スマホではファイルプレビューが JavaScript を実行しないことがあるので、Web サーバーで配信した URL をブラウザで開く。ギャンブルモードは index.html 単独で動く。暗殺モードは index.html と同じフォルダに train_driver.glb、Supine-Shoes.glb、Side-Shoes.glb、Prone-Shoes.glb、IMG_5482.jpeg、IMG_5484.jpeg、IMG_5485.jpeg、terminus-angel.jpeg、last-train.mp3、memory-0～2.webp、journey-0～2.mp4 を配置して HTTP または HTTPS で配信する。
 
 ローカルサーバーの例は `python3 -m http.server 8080`。ブラウザで http://localhost:8080 を開く。保存は同一ブラウザ、同一オリジンの localStorage に限られる。端末間の同期はない。file URL での永続化はブラウザ依存。セーブデータは keiden3、タイトルの表示回数は keiden.title に保存。架空資金のみ。
+
+## アイドル運転士の飛翔と着地
+
+通常の暗殺モードとラストチャンスのどちらでも、アイドル編成に命中すると、爆発に合わせて仰向け・横向き・うつ伏せの3姿勢から等確率で1体を選ぶ。同じ演出中には再抽選しない。運転台の着座姿勢は従来のまま。着地後の演出は通常が赤、ラストチャンスが虹色。
+
+飛び出す運転士は白いリブソックス姿。左右の靴にはそれぞれ別の回転、滞空時間、バウンドを設定し、足元の左右に止まる。画面の向きが変わっても同じ姿勢と靴を使い続ける。端末の「視差効果を減らす」が有効な場合は靴の回転を抑える。
+
+- 着脱モデルの軽量版を使用。1姿勢あたり人物189,022三角形、靴は片方19,660三角形。3姿勢を両モードのレース準備中に読み込み、実際に描画するのは選んだ1姿勢と左右の靴のみ。
+- アセットは Supine-Shoes.glb、Side-Shoes.glb、Prone-Shoes.glb。各ファイルを index.html と同じ階層に配置する。旧版の train_driver_downed.glb は読み込まない。
+- idol-flight.js が抽選・靴の軌道と影、stunt.js が切り替え・カメラ、ending.js が時間を管理する。npm ci と npm run build の後、node idol-flight-test.js で両モードの3姿勢と8種類の画面比率、node ending-test.js で通常モード、node ending-test.js --override でラストチャンスの通し動作を検査できる。テストは実際のプレイ記録にアクセスしない。
 
 ## メニューBGM
 

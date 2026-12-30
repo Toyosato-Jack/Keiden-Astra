@@ -1,20 +1,40 @@
+import { idolPoses, launchIdol } from "./idol-flight.js";
 import { furnace } from "./fire.js";
 import { finale, flightAt, impactAt, poolAt, smooth } from "./ending.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 const V = (...p) => new T.Vector3(...p),
   clamp = (x) => Math.min(1, Math.max(0, x));
-let models;
+const models = new Map();
 export function loadDrivers() {
   const loader = new GLTFLoader();
-  return (models ??= Promise.all(
-    ["train_driver.glb", "train_driver_downed.glb"].map((f) =>
-      loader.loadAsync(f).then((g) => g.scene),
-    ),
-  ).catch((e) => {
-    models = null;
-    throw e;
-  }));
+  // No GLB fetch or decode during the shot. Retry only failed downloads.
+  return Promise.all(
+    ["train_driver.glb", ...idolPoses].map((name) => {
+      if (!models.has(name)) {
+        models.set(
+          name,
+          loader
+            .loadAsync(name)
+            .then((g) => {
+              if (
+                idolPoses.includes(name) &&
+                (!g.scene.getObjectByName("Loafer_Left") ||
+                  !g.scene.getObjectByName("Loafer_Right"))
+              ) {
+                throw new Error("Missing removable shoes in " + name);
+              }
+              return g.scene;
+            })
+            .catch((error) => {
+              models.delete(name);
+              throw error;
+            }),
+        );
+      }
+      return models.get(name);
+    }),
+  );
 }
 // Camera-space picking against oriented car bodies. Always select the nearest visible hit.
 export function pickTrain(camera, dyn) {
@@ -288,17 +308,11 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
   const texture = plumeTexture();
   const inferno = mission.last ? furnace(scene, dyn, mission, cam) : null;
   const actor = dyn.find((o) => o.j === 0 && o.x.n === mission.idol);
-  const [seat, down] = mission.models.map((x) => x.clone(true));
+  const [seated, ...poses] = mission.models;
+  const seat = seated.clone(true);
+  const down = new T.Group();
+  let looseShoes;
   // glTF faces +Z, rolling stock +X. Both use metres.
-  const skin = [];
-  down.traverse((o) => {
-    if (o.isMesh && ["skin_base", "face_skin"].includes(o.material.name)) {
-      o.material = o.material.clone();
-      o.material.color.multiplyScalar(0.55);
-      o.material.roughness = 0.79;
-      skin.push(o.material);
-    }
-  });
   const rig = new T.Group();
   seat.rotation.y = Math.PI / 2;
   seat.position.set(4.1, 1.35, 0);
@@ -577,6 +591,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
           for (const it of items) b.mesh.setMatrixAt(it.i, it.m);
           b.mesh.instanceMatrix.needsUpdate = true;
         }
+      looseShoes = launchIdol(poses, down, scene, shadow);
       blasts.push(burst(scene, cam, texture, origin));
       thrown = true;
     }
@@ -595,9 +610,17 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       .lerp(focus, u)
       .addScaledVector(incoming, flight.remaining);
     down.position.y += flight.lift;
-    const angle = portrait ? 1.62 : -0.26;
+    // Keep the detached pair inside the narrow end of the perspective view.
+    const angle = portrait ? looseShoes.portraitYaw : -0.26;
+    if (cam.aspect < 0.5) {
+      const fit = T.MathUtils.radToDeg(
+        2 * Math.atan((Math.tan(T.MathUtils.degToRad(28)) * 0.5) / cam.aspect),
+      );
+      cut.fov += (fit - 56) * u * (1 - pivot);
+    }
     const yaw = angle * u + 0.19 * (1 - u);
     down.rotation.set(flight.roll, yaw, flight.pitch, "YXZ");
+    looseShoes.update(t, origin, focus, incoming, flight, yaw, cut.reduced);
     shadow.position.subVectors(down.position, focus).setY(-0.002);
     shadow.rotation.set(-Math.PI / 2, yaw, 0, "YXZ");
     shadow.material.opacity = smooth((u - 0.87) / 0.13) / (1 + flight.lift * 3);
@@ -665,6 +688,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       blasts = blasts.filter((f) => f(now / 1000));
     },
     dispose() {
+      looseShoes?.dispose();
       inferno?.dispose();
       texture.dispose();
       blasts.forEach((f) => f(Infinity));
@@ -676,7 +700,6 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
         m.map?.dispose();
         m.dispose();
       }
-      skin.forEach((m) => m.dispose());
       fittings.dispose();
       scene.remove(rig, down);
       block.dispose();

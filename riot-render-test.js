@@ -5,6 +5,7 @@ import bin from "@sparticuz/chromium";
 import { buildSync } from "esbuild";
 import fs from "node:fs";
 import assert from "node:assert/strict";
+import { idolPoses } from "./idol-flight.js";
 import { assign } from "./last.js";
 import { length } from "./engine.js";
 const src = fs
@@ -47,7 +48,7 @@ try {
     const name = new URL(r.request().url()).pathname.slice(1);
     return name === "index.html"
       ? r.fulfill({ contentType: "text/html", body: html })
-      : ["train_driver.glb", "train_driver_downed.glb"].includes(name)
+      : ["train_driver.glb", ...idolPoses].includes(name)
         ? r.fulfill({ path: name })
         : r.abort();
   });
