@@ -1,3 +1,5 @@
+import {TAKAO,mountStops,split,leap,SUMMIT} from "./takao.js";
+import {mountPath,dawnShader,holidayLine,buildTakao,mountainLight} from "./takao-world.js";
 import { aisle, fanDetails, hallCut } from "./air-finale.js";
 import {airScene} from "./air-world.js";
 import { circuitFor } from "./bay-courses.js";
@@ -40,17 +42,18 @@ const V = (...a) => new T.Vector3(...a),
   pi = Math.PI;
 export function world(canvas, P, S, mission = null, raceOptions = null) {
   const c = P.c,
+    mountain=c===TAKAO,
     bay = c === RINKAI,
     circuit = circuitFor(c),
-    series = bay || !!circuit,
-    route = bay ? bayPath() : circuit ? circuitPath(circuit) : null,
-    w = series ? 1 : P.w,
+    series = mountain || bay || !!circuit,
+    route = mountain?mountPath():bay ? bayPath() : circuit ? circuitPath(circuit) : null,
+    w = mountain?0:series ? 1 : P.w,
     L = length(c),
     distance = L * (P.laps || 2),
     H = straight(c),
     R = (L / 2 - H) / pi,
     wet = w >= 2,
-    night = c === 0,
+    night = mountain || c === 0,
     scene = new T.Scene(),
     cam = new T.PerspectiveCamera(56, 1, 0.16, 1050);
   // The gallery remains unchanged. The special scene can expire mid-race.
@@ -85,12 +88,13 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     new T.ShaderMaterial({
       side: T.BackSide,
       uniforms: {
+        dawn:{value:0},
         topC: { value: new T.Color(sky[0]) },
         low: { value: new T.Color(sky[1]) },
       },
       vertexShader:
         "varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: series ? `varying vec3 p;uniform vec3 topC,low;
+      fragmentShader: mountain ? dawnShader:series ? `varying vec3 p;uniform vec3 topC,low;
       void main(){
         vec3 ray=normalize(p);
         float sun=clamp(dot(ray,normalize(vec3(.9,.18,.51))),0.,1.);
@@ -104,10 +108,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
  }`,
     }),
   );
-  scene.add(
-    dome,
-    new T.HemisphereLight(0xdcebff, 0x988274, night ? 0.49 : 1.02),
-  );
+  const hemi=new T.HemisphereLight(0xdcebff, 0x988274, night ? 0.49 : 1.02);
+  scene.add(dome,hemi);
   let sun = new T.DirectionalLight(
     night ? 0xffb584 : 0xffefd2,
     w ? 1.1 : night ? 2.2 : 3.1,
@@ -449,7 +451,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     white = "#f2f7ff";
   if (!series) put(0, R / 4.6, -0.83, [1900, 0.6, 1600], white, "land");
   // Survey both rails and the contact wire along the same turnout as the train.
-  function trackRun(start, end, side, marker = null) {
+  function trackRun(start, end, side, marker = null, skipSingle=false) {
     const lane = typeof side === "function" ? side : (d) =>
       side * (0.5 + (marker === null ? 0 : offsetAt(d - marker)));
     for (let a = start; a < end; a += 2) {
@@ -458,19 +460,20 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         l = lane(d),
         l1 = lane(a),
         l2 = lane(b);
+      if(mountain && (d>leap[0]&&d<leap[1] || skipSingle&&l===0)) continue;
       const run = (shift, y, h, w, color, material) => {
         let p = path(a, l1 + shift, y).pos,
           q = path(b, l2 + shift, y).pos;
-        let dx = q.x - p.x,
+        let dx = q.x - p.x,dy=q.y-p.y,
           dz = q.z - p.z;
         const it = part(
           null,
           p.lerp(q, 0.5).toArray(),
-          [Math.hypot(dx, dz) + 0.014, h, w],
+          [Math.hypot(dx, dy, dz) + 0.014, h, w],
           color,
           material,
         );
-        obj.rotation.set(0, -Math.atan2(dz, dx), 0);
+        obj.rotation.set(0, -Math.atan2(dz, dx), Math.atan2(dy,Math.hypot(dx,dz)),"YXZ");
         obj.updateMatrix();
         it.m.copy(obj.matrix);
       };
@@ -497,7 +500,14 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
   }
   let waterfront;
   const kit = {scene, path, put, part, mats, pole, ball, box, wheel, tex, label, signals};
-  if (bay) {
+  if(P.spring)holidayLine(kit,L,mountain);
+  if(mountain){
+    for(const side of [-1,1]){
+      trackRun(0,L,d=>side*split(d),null,side>0);
+      for(const d of mountStops)trackRun(d+turnout.start,d+turnout.end,side,d);
+    }
+    buildTakao(kit);
+  } else if (bay) {
     for (const { from, to, lane, branch } of railRuns)
       trackRun(from, to, lane, branch ? true : null);
     waterfront = buildBay(kit);
@@ -603,6 +613,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       label("KEIDEN   FINISH", "#101822", "#ffcb33"),
     );
   }
+  const kimono=P.spring?new T.CylinderGeometry(.40,.55,1,10):null;
+  const hakama=P.spring?new T.CylinderGeometry(.34,.58,1,7):null;
   let torso = new T.CylinderGeometry(0.51, 0.38, 1, 7),
     limb = new T.CylinderGeometry(0.43, 0.53, 1, 6);
   for (let j = 0; j < 14; j++)
@@ -623,7 +635,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     lid.quadraticCurveTo(-0.5, -0.34, -0.5, -0.18);
     closedEye = new T.ShapeGeometry(lid, 7);
   }
-  if (mission?.flight) {
+  if (mission?.flight && !mountain) {
     // The centre aisle is kept clear for the landing and the camera pan.
     put(aisle,-39.2/4.6,8.5,[9,1.46,.16],white,
       label("東京ビッグサイト  /  東 4", "#0a284e","#f6fcff"));
@@ -635,7 +647,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       d =
         row < 14
           ? -102 + (i % 170) * 0.79
-          : L * stops[i % 4] - 19 + ((i % 43) - 21) * 1.6,
+          : (mountain?mountStops[i%4]:L * stops[i % 4]) - 19 + ((i % 43) - 21) * 1.6,
       y = row < 14 ? row * 0.53 + 0.7 : 1.2;
     if (bay) {
       if (row < 14) {
@@ -646,7 +658,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         l = 6 + (row - 14) * .33;
       }
     }
-    if (mission?.flight && row < 6 && Math.abs(d-aisle)<3.45) continue;
+    if (!mountain && mission?.flight && row < 6 && Math.abs(d-aisle)<3.45) continue;
     if (
       row >= (mission ? 1 : 3) &&
       row <= 5 &&
@@ -754,6 +766,23 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         ball,
       );
     }
+    const longSleeve=P.spring&&!!((i*13+row)%2);
+    if(P.spring){
+      const ash=[0x171930,0x393151,0x244755,0x362845];
+      const silk=[0xd21537,0x9b2055,0x7d2cb0,0x0e8c82,0x2e5dbb,0xe36836,0xad2550];
+      shirt=longSleeve?silk[(i+row)%7]:ash[(i+row*3)%4];
+      pants=longSleeve?shirt:[0x616778,0x414358,0x2b3540][i%3];
+      const obi=i%3===1?0xffcf58:0xffe7a6;
+      put(d,l,y+.921,[.555,.186,.381],longSleeve?obi:0xb9b2a0,"people");
+      put(d,l,y+1.387,[.28,.085,.313],white,"people",ball);
+      put(d,l,y+.128,[.398,.195,.32],white,"people",limb);
+      if(longSleeve){
+        put(d,l,y+.516,[.522,.766,.361],shirt,"people",kimono);
+        put(d,l,y+.168,[.562,.044,.403],obi,"people",limb);
+        put(d+.134,l,y+1.784,[.15,.134,.139],obi,"people",ball);
+        for(let k=0;k<3;k++)put(d-.145+.096*k,l+.036,y+.33+.084*k,[.11,.10,.05],k%2?obi:white,"people",ball);
+      }
+    }
     put(d, l, y + 1.11, [0.515, 0.655, 0.341], shirt, "people", torso);
     put(d, l, y + 1.585, [0.31, 0.374, 0.343], skin, "people", ball);
     put(
@@ -772,19 +801,19 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         d + z * 0.104,
         l,
         y + 0.44,
-        [0.196, 0.89, 0.212],
+        P.spring?(longSleeve?[.136,.61,.19]:[.266,.767,.34]):[0.196, 0.89, 0.212],
         pants,
         "people",
-        limb,
+        P.spring?hakama:limb,
       );
       const arm = put(
         d + z * 0.292,
         l,
         y + 1.019,
-        [0.145, 0.7, 0.164],
+        P.spring?[longSleeve?.226:.197,.7,longSleeve?.38:.25]:[0.145, 0.7, 0.164],
         shirt,
         "people",
-        limb,
+        P.spring?box:limb,
       );
       if (mission) {
         arm.arm = z;
@@ -1204,8 +1233,8 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     winterSurface(winterOn);
     const cut = mission?.cut;
     const collapseAge = flight && cut?.type === "collapse" ? (now-cut.startedAt)/1000 : -1;
-    const inHall = flight && cut?.type === "idol" && cut.t >= hallCut;
-    const airCenter = inHall ? aisle : flight ? (collapseAge>=1.54 ? 3370 : cut ? x.s : flight.s) : 0;
+    const inHall = flight && !mountain && cut?.type === "idol" && cut.t >= hallCut;
+    const airCenter = flight&&mountain?(collapseAge>1.54?SUMMIT:flight.s):inHall ? aisle : flight ? (collapseAge>=1.54 ? 3370 : cut ? x.s : flight.s) : 0;
     const film = cut?.type === "idol" ? sceneTime(cut.t) : 0;
     let t = S.time + film,
       u = (((x.d / L) % 1) + 1) % 1,
@@ -1220,6 +1249,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       for (let i = -27; i < 28; i++)
         for (const lane of tracksAt(clipOrigin + i + 0.5, L)) {
           let d = clipOrigin + i + 0.5;
+          if(mountain && d>leap[0]&&d<leap[1])continue;
           for (let side of [-1, 1])
             for (let gap of [-0.025, 0.025]) {
               let pt = path(d, lane + side * 0.168 + gap, -0.068);
@@ -1233,6 +1263,11 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       clipMesh.count = clips;
       clipMesh.instanceMatrix.needsUpdate = true;
     }
+    if(mountain){
+      const hero=cut?.type==="idol"&&cut.t>6.2;
+      clipMesh.visible=!hero;
+      mats.peak.visible=!hero;
+    }
     clock.value = flight?t*1.85:t;
     cheer.value = flight && !cut ? 1 : mission?.cut
       ? 0
@@ -1245,7 +1280,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
         const track = path(d - step / 2, lane);
         let factor = track.turn ? 1 - lane * 4.6 * (track.curvature ?? 1 / R) : 1;
         let lateral = (laneAt(a, d) - laneAt(a, d - step)) * 4.6;
-        d -= dir*Math.sqrt(Math.max(0,step * step - lateral * lateral)) / factor;
+        d -= dir*Math.sqrt(Math.max(0,step * step - lateral * lateral)) / factor * Math.cos(track.pitch||0);
       }
       let pt = path(d, laneAt(a, d)),
         yaw = Math.atan2((laneAt(a, d + 7) - laneAt(a, d - 7)) * 4.6, 14);
@@ -1254,9 +1289,9 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       car.rotation.set(
         (pt.bank ?? (pt.turn ? 0.066 : 0)) * (j === 2 ? -1 : 1),
         -pt.theta - yaw + (j === 2 ? pi : 0) + (dir<0?pi:0),
-        0,
+        (pt.pitch||0)*(j===2?-1:1),
       );
-      if(a.air&&a.kick>0){
+      if((a.air||a.takaoAir)&&a.kick>0){
         const pulse=Math.sin(a.kick*4*pi);
         car.position.y+=pulse*5.4;
         car.rotation.x+=pulse*.22;
@@ -1282,7 +1317,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
             bay ? (a.d >= d && Math.abs(laneAt(a,d)-lane) < .5 ? a.d-d : Infinity)
                 : (((a.d - d) % L) + L) % L),
         ),
-        active = flight && (d===520||d===1680) ?
+        active = flight && !mountain && (d===520||d===1680) ?
           (S.cars.some(a=>!a.out&&a.s>510&&a.s<1690&&a.dir===(d===520?-1:1))?0:2) :
           dist < 48 ? 0 : dist < 115 ? 1 : 2;
       lights.forEach((it, i) => {
@@ -1370,6 +1405,18 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       );
       target = at(-3.7, 0, 1.96);
     }
+    if(mountain && !mode && !mission && !inspection){
+      const started=dome.material.uniforms.dawn.start;
+      if(t>=started&&t<started+7.3){
+        // Hold the camera on the dawn above the ridge, even if the leader has moved on.
+        const k=(t-started)/7.3;
+        pos=path(SUMMIT+10+k*43,9+k*6,11+k*7).pos;
+        target=pos.clone().add(V(-90,5,-27-12*k));
+      }else if(x.d>4470&&x.d<4730){
+        pos=path(4600,23,15).pos;
+        target=path(x.d-10,x.lane,2).pos;
+      }
+    }
     if (circuit && !inspection) {
       ({pos,target} = circuitCamera(circuit,path,x,mode,pos,target,cam.aspect));
     }
@@ -1454,6 +1501,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
     sun.intensity = tun ? 0.04 : circuit ? circuit.sun : bay ? ((flight ? airCenter : x.d)>4170 ? .56 : 1.28) : w ? 1.1 : night ? 1.33 : 2.6;
     scene.environmentIntensity = tun ? 0.135 : night ? 0.83 : 0.97;
     if (winterOn) sun.intensity *= heavySnow ? 0.52 : 0.8;
+    if(mountain) mountainLight({scene,dome,sun,gl,hemi},t,S.cars);
     waterfront?.draw(t,pos,flight?airCenter:mode===6?L:x.d,
       mode === 4 || (!!flight&&!inspection&&(!cut||(collapseAge>=0&&collapseAge<1.54))));
     rain.visible = !winterOn && (wet || c === 1) && !tun;
@@ -1511,7 +1559,7 @@ export function world(canvas, P, S, mission = null, raceOptions = null) {
       b.mesh.instanceColor.needsUpdate = true;
     }
     for (let b of staticBatches) {
-      if (b.geo.userData.christmas && !winterOn) {
+      if ((mountain&&cut?.type==="idol" && cut.t>6.2) || (b.geo.userData.christmas && !winterOn)) {
         b.mesh.visible = false;
         continue;
       }

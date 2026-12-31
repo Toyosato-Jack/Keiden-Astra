@@ -219,10 +219,12 @@ function envelope(t, start, end, fade = 1.1) {
 }
 // CSS receives a single transform for the entire roll, including on rotation.
 export function createCredits(host, bay = null) {
-  const timeline = bay ? bayRoll : frames;
+  const timeline = bay ? (bay.timeline||bayRoll) : frames;
+  const cast=bay?.newYear ? staff.map(row=>row.map(v=>v==="明日ゆきの切符"?"明日ゆきの切符　正月MIX":v)) : staff;
+  if(bay?.newYear)cast.splice(-2,0,["NEW YEAR 2027","新春特別開催","Toyosato","OpenAI Codex","・高尾周回・初日の出・晴れ着","・天狗と猿・高尾山噴火","・天狗の声　Open JTalk / HTS Voice Mei（加工）"]);
   host.innerHTML = `<section class="credits">
    <div class="cinema" aria-hidden="true"></div>
-   <div class="rollWindow"><div class="staffRoll">${staff
+   <div class="rollWindow"><div class="staffRoll">${cast
      .map(
        ([en, ja, ...lines]) =>
          `<section><h3>${en}</h3><p>${ja}</p>${lines.map((name) => (name.startsWith("・") ? `<small>${name.slice(1)}</small>` : `<div>${name}</div>`)).join("")}</section>`,
@@ -230,7 +232,7 @@ export function createCredits(host, bay = null) {
      .join("")}</div></div>
    <div class="special"><span>SPECIAL THANKS</span><strong>わざわざこのモードで<wbr>遊んでくれたお前！！</strong></div>
    <div class="fiction"><p>本作品は全てフィクションです。</p><p>特に暗殺モードはフィクションで<wbr>居続ければいけません。</p><p>皆様のご協力をお願いいたします。</p></div>
-   <div class="thank"><b>THANK YOU</b><div><h1>競電</h1><div class="word">KEIDEN</div></div><small>@ 2026 Toyosato</small></div>
+   <div class="thank"><b>THANK YOU</b><div><h1>競電</h1><div class="word">KEIDEN</div></div><small>@ ${bay?.newYear?"2027":"2026"} Toyosato</small></div>
    <div class="verse"></div>
  </section>`;
   const find = (s) => host.querySelector(s);

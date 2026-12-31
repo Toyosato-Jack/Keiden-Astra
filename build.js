@@ -20,6 +20,7 @@ let html = read("index.template")
       read(f).toString("base64"),
   )
   .replace("</style>", () => read("modes.css").toString() + "</style>")
+  .replace("ny-cover.webp",()=> "data:image/webp;base64,"+read("ny-cover.webp").toString("base64"))
   .replace(
     /storm-mincho\.woff2/g,
     () =>

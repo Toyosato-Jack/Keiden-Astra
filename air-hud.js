@@ -1,3 +1,6 @@
+import {monkeyZone, mountPlace, MOUNT} from "./takao.js";
+const calls=["お前はまだ2026年！","キキィーーッ！"];
+export const takaoRules = `<div class="finalRules flightRules"><b>迎春 2027　高尾周回 G1 ／ 20周</b><p>KO高尾上空から手動操縦。♥ は時速1,000km、ほかは時速200〜500km。レーダーの金色区間（さる園・高尾山頂付近）では猿が射撃を阻止する。</p><p>左スティックで前後左右に飛行。ドラッグで狙いを定めて構え、発射。天狗の襲撃は左右移動か「回避」でかわそう。</p><p>依頼車への命中か30回被弾で高尾山が噴火し、全記録が消えます。♥ の20周完走で次の依頼へ。</p><small>WASD / 矢印で飛行　Spaceで回避　Fで構え　Enterで発射</small></div>`;
 import { protectedSpan, lossLimit, speeds, dodge, advanceFlight } from "./air-race.js";
 import { locationName, FINISH } from "./rinkai.js";
 export const lines = ["事件は会議室で起きている！", "オダイバブリッジ、封鎖できません！"];
@@ -16,6 +19,12 @@ export function installFlight(hud, f) {
     "beforeend",
     '<div id="radar"><div class="skyHead"><b>H-31　/　臨海副都心</b><span id="legNo"></span></div><div class="skyLine"><i></i><em></em><span id="fleetMarks"></span></div><div class="skyHead"><span>新橋</span><span id="flightPlace"></span><span>東ホール</span></div></div><div id="stick" aria-label="ヘリ操縦"><i></i></div><div id="airWarn" role="status"></div>',
   );
+  if(f.takao){
+    const radar=$("radar");
+    radar.classList.add("mountRadar");
+    radar.querySelector("b").textContent="H-01　/　高尾周回";
+    radar.querySelectorAll(".skyHead:last-child span:not(#flightPlace)").forEach(el=>el.textContent="KO高尾");
+  }
   const stick = $("stick"),
     knob = stick.firstChild;
   let finger = null;
@@ -103,19 +112,20 @@ export function flightHud(m, dt, x, cars, audio) {
   if (lost) return true;
   if (shout && !f.protect) announce(f, 0, audio);
   if (hit) audio?.strike(1);
-  const locked = protectedSpan(f.s);
+  const locked = f.takao ? monkeyZone(f.s) : protectedSpan(f.s);
+  const distance=f.takao?MOUNT:FINISH;
   const root = $("radar").parentElement;
   root.classList.toggle("airDamage", f.flash > 0);
   root.classList.toggle("officer", f.protect > 0);
   root.classList.toggle("intercepted", f.protect > 0 || f.wave.length > 0);
   $("radar").classList.toggle("blocked", locked);
-  $("radar").style.setProperty("--here", (100 * Math.max(0, f.s)) / FINISH + "%");
-  text("legNo", Math.floor(x.leg / 2) + 1 + " / 20 往復　" + (x.dir === 1 ? "往路 →" : "← 復路"));
-  text("flightPlace", locked ? "単線 ・ 射撃禁止" : locationName(f.s));
+  $("radar").style.setProperty("--here", (100 * Math.max(0, f.s)) / distance + "%");
+  text("legNo", f.takao?Math.min(20,x.leg+1)+" / 20 周":Math.floor(x.leg / 2) + 1 + " / 20 往復　" + (x.dir === 1 ? "往路 →" : "← 復路"));
+  text("flightPlace", f.takao?(locked?"猿 ・ 射撃禁止":mountPlace(f.s)):locked ? "単線 ・ 射撃禁止" : locationName(f.s));
   for (const a of cars) {
     const dot = f.dots[a.n - 1];
     dot.hidden = !!a.out;
-    dot.style.left = Math.max(0, (a.s / FINISH) * 100) + "%";
+    dot.style.left = Math.max(0, (a.s / distance) * 100) + "%";
     dot.className = a.n === m.idol ? "idol" : a.n === m.client ? "client" : "";
   }
   text("risk", f.hits + " / " + lossLimit);
@@ -126,17 +136,17 @@ export function flightHud(m, dt, x, cars, audio) {
   if (f.evadeBtn.textContent !== evadeText) f.evadeBtn.textContent = evadeText;
   const first = f.wave.find((u) => !u.done);
   const warn = f.protect
-    ? "刑事介入　射撃阻止"
+    ? (f.takao?"猿が射撃を阻止！":"刑事介入　射撃阻止")
     : f.flash
       ? "被弾　" + f.hits + " / 30"
       : f.evaded
         ? "回避成功"
         : first
-          ? "赤眼フェミ隊　襲撃まで " + Math.max(0, first.at - f.clock).toFixed(1) + " 秒"
+          ? (f.takao?"天狗　襲撃まで ":"赤眼フェミ隊　襲撃まで ") + Math.max(0, first.at - f.clock).toFixed(1) + " 秒"
           : "";
   text("airWarn", warn);
   $("airWarn").className = f.evaded && !f.protect && !f.flash ? "clear" : "";
-  if (f.speaking > 0) text("caption", lines[f.line]);
-  else if (lines.includes($("caption").textContent)) text("caption", "");
+  if (f.speaking > 0) text("caption", (f.takao?calls:lines)[f.line]);
+  else if ((f.takao?calls:lines).includes($("caption").textContent)) text("caption", "");
   return false;
 }

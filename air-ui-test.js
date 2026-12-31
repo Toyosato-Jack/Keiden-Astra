@@ -10,6 +10,7 @@ import { finale } from "./ending.js";
 import { bookTimes } from "./air-finale.js";
 import { lateralReach } from "./air-race.js";
 import { FINISH } from "./rinkai.js";
+const takao=process.env.TAKAO_TEST==="1";
 const src = fs
   .readFileSync("app.js", "utf8")
   .replace(
@@ -54,6 +55,7 @@ try {
   const bayAssets = new Set();
   await p.route("**/*", (r) => {
     const name = new URL(r.request().url()).pathname.slice(1);
+    if(takao&&/^(ny-|IMG_|ending-line-)/.test(name))return r.fulfill({path:name});
     if (["bay-odaiba.webp", "bay-fair.webp"].includes(name)) {
       bayAssets.add(name);
       return r.fulfill({ path: name, contentType: "image/webp" });
@@ -64,8 +66,8 @@ try {
         ? r.fulfill({ path: name })
         : r.abort();
   });
-  await p.addInitScript(() => {
-    Date.now = () => Date.parse("2026-12-31T00:00:00Z");
+  await p.addInitScript((takao) => {
+    Date.now = () => Date.parse(takao?"2027-01-02T00:00:00Z":"2026-12-31T00:00:00Z");
     window.ms = 0;
     performance.now = () => window.ms;
     window.requestAnimationFrame = (f) => {
@@ -76,7 +78,7 @@ try {
       window.ms = n;
       window.frame(n);
     };
-  });
+  },takao);
   await p.goto("http://localhost/index.html");
   const job = assign({}, null, 74340060, true);
   await p.evaluate((job) => {
@@ -99,17 +101,17 @@ try {
   };
   assert.match(
     await p.locator(".flightRules").innerText(),
-    /20往復[\s\S]*1,000 km\/h、ほかは200〜500 km\/h/,
+    takao?/20周[\s\S]*1,000km.*500km/:/20往復[\s\S]*1,000 km\/h、ほかは200〜500 km\/h/,
   );
   await shot("paddock");
   await click("help");
-  assert.match(await p.locator("dialog").innerText(), /20往復/);
+  assert.match(await p.locator("dialog").innerText(), takao?/20周/:/20往復/);
   await click("close");
   await click("go");
   await p.waitForSelector(".parade", { state: "attached" });
   await p.waitForFunction(() => !!window.testRace && !!window.frame, undefined, { polling: 50 });
   await jump(0);
-  assert.equal(await p.locator(".tourName").innerText(), "H-31　新橋 SL 広場前");
+  assert.equal(await p.locator(".tourName").innerText(), takao?"H-01　KO高尾上空":"H-31　新橋 SL 広場前");
   await shot("start");
   // Jump past the actual fanfare and countdown even on a cold audio decode.
   for (let i = 1; i <= 5 && !(await p.evaluate(() => testRace.mission.started)); i++)
@@ -152,7 +154,7 @@ try {
     );
     await step(1);
   };
-  await move(job.idol, 990);
+  await move(job.idol, takao?2460:990);
   await click("aim");
   await step(1);
   await click("fire");
@@ -198,14 +200,14 @@ try {
   );
   const kind = process.env.FLIGHT_END || "client";
   if (kind === "escape") {
-    await move(job.idol, 40 * FINISH - 12);
+    await move(job.idol, (takao?20*5200:40*FINISH)-12);
     await step(100);
     assert.ok(await p.evaluate(() => !JSON.parse(localStorage.keiden3).assignment?.last));
     assert.equal(await p.locator(".airMission").count(), 0);
     console.log("PASS", kind);
   } else {
     const actor = kind === "water" || kind === "land" ? job.idol : job.client;
-    await move(actor, kind === "water" ? 404 : kind === "land" ? 2320 : FINISH + 1820);
+    await move(actor, takao?2850:kind === "water" ? 404 : kind === "land" ? 2320 : FINISH + 1820);
     await click("aim");
     await step(10);
     await shot("aim");
@@ -254,6 +256,23 @@ try {
         ["throw", bookTimes[0] - 0.088],
       ])
         await at(t, label);
+      if(takao){
+        assert.equal(await p.locator("#horror canvas.inkLens").count(),0);
+        for(const strike of finale.strikes) await at(strike);
+        assert.equal(await p.locator("#horror").getAttribute("data-hits"),"4");
+        await p.evaluate(()=>{Date.now=()=>Date.parse("2027-01-05T00:00:00Z")});
+        await at(finale.end+.05);
+        await p.waitForSelector("#cinematic",{state:"attached",timeout:20000});
+        await step(34000);await shot("new-year");
+        await step(6100);
+        await p.waitForSelector(".credits",{state:"attached",timeout:20000});
+        assert.match(await p.locator(".staffRoll").textContent(),/正月MIX/);
+        await step(4000);await shot("new-year-credits");
+        await step(210500);
+        await p.waitForSelector(".nyEnd",{state:"attached",timeout:16000});
+        assert.match(await p.locator(".nyEnd").innerText(),/Happy New Year\s*2027/);
+        await shot("new-year-share");
+      } else {
       const lens = p.locator("#horror canvas.inkLens");
       await lens.waitFor({ state: "attached" });
       const painted = () =>
@@ -305,6 +324,7 @@ try {
       assert.equal(bayAssets.size, 2);
       await p.locator("#cinematic").waitFor({ state: "attached", timeout: 15000 });
       assert.equal(await p.locator("#horror").count(), 0);
+      }
     }
     assert.deepEqual(errors, []);
     console.log("PASS", kind);

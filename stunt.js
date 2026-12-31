@@ -1,3 +1,4 @@
+import {hauntedShop} from "./mount-cast.js";
 import { aisle, hallCut, hallBooks, throwPose } from "./air-finale.js";
 import { idolPoses, launchIdol } from "./idol-flight.js";
 import { furnace } from "./fire.js";
@@ -344,11 +345,13 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     cabin.add(o);
   }
   const crowd = Object.values(batches).filter((b) => b.mat === "people");
-  const hall = mission.flight ? path(aisle, -28.35 / 4.6, 4.14) : null;
+  const takao=!!mission.flight?.takao;
+  const hall = mission.flight && !takao ? path(aisle, -28.35 / 4.6, 4.14) : null;
   const eye = hall?.pos ?? path(2, -3.08, 4.74).pos;
   const focus = eye.clone().add(V(-0.13, -1.62, 1.32));
   const { floor, shadow, pool } = landingSurface(focus);
   scene.add(floor);
+  let haunt;
   let books;
   const axisY = V(0,1,0);
   const hallOffset = (x,y,z) => V(x,y,z).applyAxisAngle(axisY, -(hall?.theta ?? 0));
@@ -602,6 +605,13 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
           for (const it of items) b.mesh.setMatrixAt(it.i, it.m);
           b.mesh.instanceMatrix.needsUpdate = true;
         }
+      if(takao){
+        focus.copy(mission.flight.ground||path(mission.flight.s).pos);
+        focus.y+=.14;
+        eye.copy(focus).add(V(.13,1.62,-1.32));
+        floor.position.copy(focus);
+        haunt=hauntedShop(floor);
+      }
       looseShoes = launchIdol(poses, down, scene, shadow);
       blasts.push(burst(scene, cam, texture, origin));
       thrown = true;
@@ -615,6 +625,14 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     const portrait = cam.aspect < 0.91;
     down.visible = true;
     floor.visible = true;
+    if(takao && t>finale.blast+.26){
+      // Isolate the apparition from passing traffic, including scenery on steep slopes.
+      for (const o of dyn) o.car.hide=true;
+      if(u>.96) {
+        cabin.visible=false;
+
+      }
+    }
     if (hall && t < hallCut) {
       // Follow the initial flight above the original train, even over the bay.
       // Stay close enough to see the actor instead of crossing kilometres of scenery.
@@ -641,6 +659,7 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
       .lerp(focus, u)
       .addScaledVector(incoming, flight.remaining);
     down.position.y += flight.lift;
+    if(takao)down.position.y+=6.4*Math.sin(u*Math.PI);
     // Keep the detached pair inside the narrow end of the perspective view.
     const angle = portrait ? looseShoes.portraitYaw : -0.26;
     if (cam.aspect < 0.5) {
@@ -678,6 +697,14 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
     target.y -= 0.8 * flight.lift * settle;
     target.y += 0.12 * u;
     target.z += (0.06 - 0.12 * wide) * u;
+    if(takao&&u<1){
+      const follow=1-smooth((u-.78)/.22);
+      const side=V(-incoming.z,0,incoming.x).normalize();
+      const view=down.position.clone().addScaledVector(side,portrait?5.6:3.9).addScaledVector(incoming,-1.31);
+      view.y+=1.38;
+      pos.lerp(view,follow);
+      target.lerp(down.position,follow);
+    }
     const hit = impactAt(t);
     if (t >= finale.turn) {
       const yaw = 0.094 + pivot * (Math.PI + (hall?.theta ?? 0) - 0.094);
@@ -686,9 +713,10 @@ export function makeStage({ scene, cam, dyn, path, batches, mission }) {
         .copy(pos)
         .add(V(-Math.sin(yaw), -slope * (1 - pivot), Math.cos(yaw)));
     }
+    haunt?.(t,hit);
     if (t >= finale.rush) {
       if (hall) books ??= hallBooks(scene,people,eye,hall.theta);
-      rush(t, hit);
+      if(!takao)rush(t, hit);
       books?.draw(t, cut.reduced);
       if (!cut.reduced) {
         pos.z += 0.139 * hit.recoil;

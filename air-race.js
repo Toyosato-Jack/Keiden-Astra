@@ -1,3 +1,4 @@
+import {wrap,monkeyZone} from "./takao.js";
 import { FINISH, RINKAI, bridge, platforms, rinkaiLane } from "./rinkai.js";
 
 // The odometer never wraps. 's' is the centre of the whole consist on the
@@ -209,7 +210,7 @@ export function advanceFlight(f, dt) {
   const dy = f.axisY + held("ArrowUp", "KeyW") - held("ArrowDown", "KeyS");
   // The controls are always relative to the two termini. Trains can reverse
   // without moving or turning the player's helicopter.
-  f.s = Math.min(FINISH, Math.max(0, f.s + dy * 570 * dt));
+  f.s = f.takao?wrap(f.s+dy*570*dt):Math.min(FINISH, Math.max(0, f.s + dy * 570 * dt));
   f.side = Math.max(-1, Math.min(1, f.side + dx * dt * 2.3));
   f.bank = f.side + (f.evade > 0 ? f.roll * Math.sin((Math.PI * f.evade) / 1.45) * 1.35 : 0);
   let shout = false;
@@ -240,4 +241,4 @@ export function advanceFlight(f, dt) {
   f.wave = f.wave.filter((u) => f.clock < u.at + 0.43);
   return { hit, shout, lost: f.hits >= lossLimit };
 }
-export const shotBlocked = (f, train) => protectedSpan(f.s) || (!!train && protectedSpan(train.s));
+export const shotBlocked = (f, train) => f.takao ? (monkeyZone(f.s)||!!train&&monkeyZone(train.s)) : protectedSpan(f.s) || (!!train && protectedSpan(train.s));

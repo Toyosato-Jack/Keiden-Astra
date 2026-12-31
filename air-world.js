@@ -1,3 +1,5 @@
+import {tengu,macaque,eruption} from "./mount-cast.js";
+import {SUMMIT} from "./takao.js";
 import * as T from "three";
 import { helicopter, character, rocket } from "./air-models.js";
 import { FINISH } from "./rinkai.js";
@@ -53,8 +55,8 @@ function bookRain(group, path) {
 }
 
 // One instanced set of animated fireballs follows the radial wave from the hall.
-function fireWave(group, path) {
-  const center = path(3370, 0, 46).pos,
+function fireWave(group, path,takao=false) {
+  const center = takao?path(SUMMIT,0,12).pos:path(3370, 0, 46).pos,
     count = 120;
   const mat = new T.ShaderMaterial({
     uniforms: { time: { value: 0 } },
@@ -165,13 +167,14 @@ export function airScene(scene, cam, path, mission, stage) {
   scene.add(root);
   root.add(rig, disaster);
   const heli = helicopter(),
-    guard = character(-1),
-    rivals = [0, 1, 2, 3].map(character);
+    guard = f.takao?macaque():character(-1),
+    rivals = [0, 1, 2, 3].map(f.takao?tengu:character);
   rig.add(heli.model, guard, ...rivals);
-  const books = bookRain(root, path);
+  const books = f.takao?null:bookRain(root, path);
   const rocketModel = rocket();
   disaster.add(rocketModel);
-  const fire = fireWave(disaster, path);
+  const volcano=f.takao?eruption(disaster,path):null;
+  const fire = fireWave(disaster, path,f.takao);
   const destination = path(3370, 0, 70).pos;
   const light = new T.DirectionalLight(0xe2faff, 1.85);
   light.position.set(-3, 4, 2);
@@ -184,15 +187,21 @@ export function airScene(scene, cam, path, mission, stage) {
     const t = (now - cut.startedAt) / 1000;
     const dt = t - 3.95;
     cut.fov = cam.aspect < 0.85 ? 64 : 54;
-    rocketModel.visible = t >= 1.54 && dt < 0;
+    rocketModel.visible = !f.takao&&t >= 1.54 && dt < 0;
+    if(f.takao && t>=1.54){
+      volcano(t-1.54,pos,target,reduce);
+      fire(dt);
+      return;
+    }
+    const laneAt=(s)=>f.takao?x.lane:airLane(x,s);
     if (t < 1.54) {
-      const center = cut.point || path(x.s, airLane(x, x.s), 2.2).pos;
+      const center = cut.point || path(x.s, laneAt(x.s), 2.2).pos;
       if (!destroyed) {
         destroyed = true;
         stage.explode(center);
-        for (const h of [-15, 15]) stage.explode(path(x.s + h, airLane(x, x.s + h), 2).pos);
+        for (const h of [-15, 15]) stage.explode(path(x.s + h, laneAt(x.s+h), 2).pos);
       }
-      pos.copy(path(x.s - (25 + 12 * t) * x.dir, airLane(x, x.s) + 2.4, 15 + 9 * t).pos);
+      pos.copy(path(x.s - (25 + 12 * t) * x.dir, laneAt(x.s) + 2.4, 15 + 9 * t).pos);
       target.copy(center);
     } else if (dt < 0) {
       const u = clamp((t - 1.54) / 2.41);
@@ -217,7 +226,7 @@ export function airScene(scene, cam, path, mission, stage) {
       const cut = mission.cut;
       disaster.visible = cut?.type === "collapse";
       rig.visible = !cut && !inspection;
-      books(f.clock, !cut && f.s > 4030);
+      books?.(f.clock, !cut && f.s > 4030);
       if (disaster.visible) {
         collapse(now, cut, x, pos, target);
         return;
@@ -230,6 +239,12 @@ export function airScene(scene, cam, path, mission, stage) {
       const distance = mission.aim ? 22 : 34;
       target.copy(path(f.s, lane, 2.22).pos);
       pos.copy(path(f.s - distance, lane + 1.76, mission.aim ? 20 : 26).pos);
+      if(f.takao){
+        // Fix the landing point beneath the player's aircraft, not the reticle.
+        const ground=path(f.s-distance,lane+1.76).pos;
+        f.ground=ground;
+        pos.y=Math.max(pos.y,target.y+12);
+      }
       if (!reduce) pos.y += Math.sin(f.clock * 2.83) * 0.39 + f.flash * Math.sin(now * 0.08) * 2.3;
     },
     draw(t) {
@@ -259,6 +274,7 @@ export function airScene(scene, cam, path, mission, stage) {
           attack = f.wave.find((a) => a.index === i);
         mesh.visible = !!attack;
         if (!attack) continue;
+        mesh.userData.beat?.(t);
         const left = attack.at - f.clock,
           side = i % 2 ? 1 : -1;
         const d = (1.02 + Math.max(0, left) * 6.6) / v;

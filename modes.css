@@ -2393,3 +2393,47 @@ dialog.jackpotFilm {
 .airMission.officer #airWarn{top:60%}
 .wipeAir{position:fixed;inset:0;opacity:0;background:#000;pointer-events:none}
 @media(max-height:520px){.airMission.officer #airWarn{top:58%}}
+
+/* 初夢 ／ 高尾 */
+.home.spring:before{background-image:url(ny-cover.webp);background-position:center}
+.home.spring:after{background:linear-gradient(90deg,#020815c7,transparent 62%),linear-gradient(0deg,#090715e6,transparent 25%,transparent 83%,#0005)}
+.newYearSeal{display:none}
+.spring .newYearSeal{display:flex;align-items:center;justify-content:center;gap:1em;color:#ffe4a9;font:700 clamp(14px,1.5vw,24px) "Yu Mincho",serif;letter-spacing:.28em;text-shadow:0 2px 6px #210610;margin-bottom:1vh}
+.newYearSeal:before,.newYearSeal:after{content:"";width:15%;height:1px;background:linear-gradient(90deg,transparent,#ffd992)}
+.newYearSeal:after{transform:scaleX(-1)}
+.newYearSeal i{padding:.26em .17em .26em .41em;color:#fff6cf;background:#ad2019;font-style:normal;outline:1px solid #ffdd89;outline-offset:3px}
+.spring .hero h1{background-image:linear-gradient(#fffef8 30%,#ffdda0 78%,#fff2c5);filter:drop-shadow(0 5px 1px #4b1e21) drop-shadow(0 7px 16px #04071599)}
+.spring .hero .word,.spring .eyebrow{color:#fff2cd}
+.spring .hero .start{background:linear-gradient(120deg,#991729,#d6362a);border:1px solid #ffdb87;color:#fff8e5;box-shadow:inset 0 0 0 3px #741128,0 10px 32px #3b010c55}
+.springBanner{background:repeating-radial-gradient(circle at 72% 130%,#ffcd8114 0 1px,transparent 2px 14px),linear-gradient(103deg,#471622,#931c32 65%,#331123);border-color:#dbab60}
+.springBanner .bayDate{color:#ffdc93;letter-spacing:.16em}
+.seasonPicker{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:12px 4px;font-weight:700}
+.seasonPicker select{min-height:42px;font-size:16px;max-width:65%}
+.mountRoute{display:flex;list-style:none;padding:13px 10px;overflow:auto;gap:0;border:1px solid #dca9594a;border-radius:13px;margin:0 0 14px;background:#191624}
+.mountRoute li{position:relative;flex:1 0 auto;text-align:center;padding:0 10px;white-space:nowrap;font-size:12px}
+.mountRoute li:before,.mountRoute li:after{content:"";position:absolute;top:24px;left:0;width:100%;height:2px;background:#a77252}
+.mountRoute li:after{width:8px;height:8px;border-radius:50%;top:21px;left:calc(50% - 4px);background:#ffdd94;box-shadow:0 0 0 2px #411933}
+.mountRoute small{font-size:10px;display:block;color:#f4ae80;margin-bottom:20px}
+.mountRoute li:nth-child(10):after{box-shadow:0 0 10px 4px #ff8f25;background:white}
+.mountRadar .skyLine>i{left:0;width:100%;background:linear-gradient(90deg,transparent 44.32%,#ffa930 44.32% 50.3%,transparent 50.3% 72.02%,#ffa930 72.02% 77.98%,transparent 77.98%)}
+.terminus h2.nyEnd{font:700 clamp(28px,7vw,96px)/1.12 Georgia,serif;letter-spacing:0}
+@media(max-width:650px) and (min-height:531px){
+  .home.spring:before{background-size:auto 69%;background-position:72% 82%}
+  .home.spring:after{background:linear-gradient(180deg,#060e20,#141728 25.5%,transparent 42%,transparent 64%,#090812e6 89%,#080815)}
+  .home.spring .hero{top:10.5%}
+  .home.spring .newYearSeal{font-size:clamp(10px,1.66svh,15px)}
+  .home.spring .hero h1{font-size:min(31vw,14vh)}
+  .home.spring .hero .eyebrow{text-shadow:0 2px 5px #05040b,0 0 5px #090610}
+  .home.spring .hero .start{top:66.5svh}
+  .home.spring:has(.secret) .hero .start{top:55.5svh}
+  .home.spring:has(.secret) .secret{top:64.9svh}
+}
+@media(max-height:530px){
+  .spring .newYearSeal{display:none}
+  .home.spring:not(:has(.secret)) .hero{top:49%;left:4%;width:39%;transform:translateY(-50%);text-align:center}
+  .home.spring:not(:has(.secret)) h1{font-size:min(28svh,15vw)}
+  .home.spring:not(:has(.secret)) .word{font-size:min(6.1svh,5vw)}
+  .home.spring:not(:has(.secret)) .hero .start{position:relative;top:auto;left:auto;transform:skew(-10deg);width:95%;margin-top:5%;height:11svh;min-height:39px}
+  .home.spring .eyebrow{font-size:min(2.45svh,13px)}
+  .home.spring:before{background-size:cover;background-position:70% center}
+}

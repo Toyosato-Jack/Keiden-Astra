@@ -328,7 +328,11 @@ export function sound() {
   return {
     resume,
     menu,
-    async prepareAir(){
+    async prepareAir(takao=false){
+      if(takao) {
+        calls=await Promise.all([loadTrack("./ny-tengu.mp3"),loadTrack("./ny-monkey.mp3")]);
+        return;
+      }
       calls=await Promise.all([loadTrack(airWarning),loadTrack(airBlock)]);
     },
     airCall(i){
@@ -409,9 +413,9 @@ export function sound() {
           shoutBuffer.duration - offset,
         );
     },
-    prepareSong() {
+    prepareSong(newYear=false) {
       // A long stereo recording is only requested on the completion route.
-      return loadTrack("./last-train.mp3");
+      return newYear?loadTrack("./ny-song.mp3").then(x=>x||loadTrack("./last-train.mp3")):loadTrack("./last-train.mp3");
     },
     prepareEnding(index) {
       return {

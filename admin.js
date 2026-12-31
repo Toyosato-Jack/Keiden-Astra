@@ -22,8 +22,8 @@ export function titleSettings({
   startLast,
   toast,
   onTitle,
-  rinkaiOverride = () => false,
-  setRinkaiOverride = () => {},
+  seasonOverride = () => "auto",
+  setSeasonOverride = () => {},
   horseOverride = () => false,
   setHorseOverride = () => {},
   testTrains = () => [],
@@ -101,11 +101,10 @@ export function titleSettings({
         '<span>ラストチャンス</span><b aria-hidden="true"></b></label>' +
         "<p>オンにすると、収集数にかかわらず次の1レースを特別レースにします。レース終了後は再認証が必要です。</p>" +
         '<div class="lastCaution" hidden><strong>20歳以上向け　／　G1</strong>' +
-        "<p>通常は20周、12月31日と湾岸シリーズの開催時は20往復。強い光・流血・ホラー演出があります。開始後は同じ依頼に固定されます。</p>" +
+        "<p>通常は20周、湾岸シリーズの開催時は20往復。強い光・流血・ホラー演出があります。開始後は同じ依頼に固定されます。</p>" +
         "<p>依頼車への命中、またはヘリの30回被弾で収集メッセージを含む競電の全記録が消えます。♥への命中でも所持金・電券・競走記録が消えます。</p></div>" +
-        '<label class="lastChoice"><input id="forceRinkai" type="checkbox" role="switch">' +
-        '<span>湾岸シリーズ（全5戦）</span><b aria-hidden="true"></b></label>' +
-        "<p>ギャンブルモードでは、お台場 → 勝どき・晴海 → 豊洲 → 有明 → G1「臨海副都心」。ラストチャンスは臨海副都心20往復のヘリ戦。オンで12月31日以外もこのタブで開催。オフで日付判定に戻ります。下の「設定を適用」で反映します。</p>" +
+        '<label class="seasonPicker">開催モード<select id="forceRinkai"><option value="auto">自動（日本時間）</option><option value="normal">通常モード</option><option value="bay">湾岸モード</option><option value="spring">正月モード</option></select></label>' +
+        "<p>自動では12/31が湾岸、2027年1/1〜3が正月。日程外も「設定を適用」でこのタブの開催を切り替えられます。正月のG1は高尾周回。ラストチャンスは高尾上空のヘリ戦です。</p>" +
         '<label class="lastChoice"><input id="forceHorse" type="checkbox" role="switch">' +
         '<span>競走馬特別演出</span><b aria-hidden="true"></b></label>' +
         "<p>12/27以外でも競走馬の限定演出を有効にします。オフにすると通常の日付判定に戻ります。このタブのセッション内で有効です。</p>" +
@@ -162,10 +161,10 @@ export function titleSettings({
         btn("設定を適用", "applyAdmin", "primary") +
         "</div>",
     );
-    const waterfront = dlg.querySelector("#forceRinkai");
-    waterfront.checked = rinkaiOverride();
-    waterfront.onchange = () => {
-      const tests = testTrains(waterfront.checked);
+    const seasonPicker = dlg.querySelector("#forceRinkai");
+    seasonPicker.value = seasonOverride();
+    seasonPicker.onchange = () => {
+      const tests = testTrains(seasonPicker.value);
       dlg.querySelectorAll(".testCourse").forEach((el,i) => el.textContent = tests[i].course);
     };
     dlg.querySelector("#forceHorse").checked = horseOverride();
@@ -216,7 +215,7 @@ export function titleSettings({
       case "applyAdmin":
         if (!unlocked) break;
         if (dlg.querySelector("#forceRinkai"))
-          setRinkaiOverride(dlg.querySelector("#forceRinkai").checked);
+          setSeasonOverride(dlg.querySelector("#forceRinkai").value);
         if (dlg.querySelector("#forceHorse"))
           setHorseOverride(dlg.querySelector("#forceHorse").checked);
         if (dlg.querySelector("#forceLast")?.checked) {
@@ -242,7 +241,7 @@ export function titleSettings({
           }
           break;
         }
-        setRinkaiOverride(dlg.querySelector("#forceRinkai").checked);
+        setSeasonOverride(dlg.querySelector("#forceRinkai").value);
         dlg.close();
         lock();
         startOrderTest(order);

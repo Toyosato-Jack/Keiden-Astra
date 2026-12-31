@@ -184,7 +184,7 @@ function planet() {
 export function spectacle(
   host,
   audio,
-  { collapse = false, pictures, line, voice, stillOnly = false },
+  { collapse = false, newYear=false, pictures, line, voice, stillOnly = false },
 ) {
   host.innerHTML = '<section id="cinematic"><canvas></canvas></section>';
   const root = host.firstChild,
@@ -455,12 +455,12 @@ export function spectacle(
       g.fillStyle = "#fff";
       g.fillRect(-w, -h, 2 * w, 2 * h);
       // Keep the new halo in frame and the face above the two glyphs on phones.
-      const height = Math.min(h * 1.38, w * 1.26);
+      const height = newYear ? Math.min(h*(w/h>1.48?.963:.715),w*1.07):Math.min(h * 1.38, w * 1.26);
       const width = (height * img.naturalWidth) / img.naturalHeight;
       g.drawImage(
         img,
-        -width / 2,
-        Math.max(0, h - height) * 0.42 - h / 2,
+        -width/2+(newYear&&w/h>1.48?w*.246:0),
+        Math.max(0,h-height)*(newYear?(w/h>1.48?.5:.23):.42) - h/2,
         width,
         height,
       );
@@ -489,7 +489,32 @@ export function spectacle(
     }
     for (const beat of [10, 16, 20, 24, 29]) bang(t - beat, beat === 29);
     if (t >= 20) {
-      if (!title && !fallback) {
+      if(newYear){
+        // Paint the lettering into the frame itself so the share poster keeps both lines.
+        g.save();
+        g.textAlign="center"; g.textBaseline="middle";g.lineJoin="round";
+        for(const [word,at,size,y] of [["Happy New Year",20,.169,.17],["2027",24,.32,.39]]){
+          if(t<at) continue;
+          const u=smooth((t-at)/.52);
+          g.save();
+          const wide=w/h>1.48;
+          const late=wide?(at===20?-.049:.157):(at===20?h*.273:h*.406);
+          g.translate(wide?-w*.197*end:0,(y-.287)*(1-end)+late*end);
+          const k=(reduced?1:1+1.62*(1-u))*Math.min(1,w/1.48)*(1-end+end*(wide?Math.min(.84,w*.37):Math.min(.95,h*.68)));
+          g.scale(k,k);g.globalAlpha=u;
+          g.font="900 "+(size*800)+"px Georgia,serif";g.scale(1/800,1/800);
+          g.lineWidth=20;
+          for(let j=15;j>=0;j-=3){
+            g.strokeStyle=j>3?"#3d0929":j?"#ffe8a6":"#711327";g.strokeText(word,0,j,1100);
+          }
+          const ink=g.createLinearGradient(-370,-47,340,69);
+          for(let i=0;i<=8;i++)ink.addColorStop(i/8,color(i/8+t/9));
+          g.fillStyle=ink;g.fillText(word,0,0,1100);
+          g.restore();
+        }
+        g.restore();
+      }
+      if (!newYear && !title && !fallback) {
         try {
           title = title3D(root, reduced);
         } catch {

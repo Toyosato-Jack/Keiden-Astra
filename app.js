@@ -1,10 +1,11 @@
+import {TAKAO,season,seasonOverride,pickSeason,springProgram,springJob,landmarks,mountPlace} from "./takao.js";
 import { bayStills } from "./bay-roll.js";
 import { bookTimes, sprayLens } from "./air-finale.js";
 import { flightState, shotBlocked, specialJob } from "./air-race.js";
-import { installFlight, flightHud, announce, rules as airRules } from "./air-hud.js";
+import { installFlight, flightHud, announce, takaoRules, rules as airRules } from "./air-hud.js";
 import { circuitFor, circuitLine, circuitPlace } from "./bay-courses.js";
 import {
-  RINKAI, rinkaiActive, rinkaiOverride, setRinkaiOverride,
+  RINKAI,
   eventProgram, eventCourse, isGrandPrix as grade, itinerary, locationName
 } from "./rinkai.js";
 import { horseActive, horseOverride, setHorseOverride } from "./horses.js";
@@ -265,16 +266,23 @@ function cardAt(i) {
   const base = G.list[i];
   // Pre-series saves marked the sprint with a boolean, even on non-G1 races.
   const recorded = base.bayCourse ?? (base.ranRinkai ? RINKAI : null);
-  const scheduled = rinkaiActive() ? eventCourse(G.r - G.i + i) : null;
+  const race=G.r-G.i+i;
+  if(done ? base.ranSpring : season()==="spring") return springProgram(base,race);
+  const scheduled = season()==="bay" ? eventCourse(G.r - G.i + i) : null;
   return eventProgram(base, done ? recorded : scheduled);
 }
 function eventHeadline() {
-  if (P.c === RINKAI) return "12.31　" + (grade(G.r) ? "G1" : "特別競走") + "　／　臨海副都心";
-  if (circuitFor(P.c)) return "12.31　湾岸シリーズ　／　" + courses[P.c];
+  if(season()==="spring") return P.c===TAKAO?"新春 GⅠ　／　高尾周回":"新春特別開催　／　1.1 — 1.3";
+  if (P.c === RINKAI && season()==="bay") return "12.31　" + (grade(G.r) ? "G1" : "特別競走") + "　／　臨海副都心";
+  if (circuitFor(P.c)&&season()==="bay") return "12.31　湾岸シリーズ　／　" + courses[P.c];
   return "ギャンブルモード　／　鉄道レース";
 }
 function refreshEventTitle() {
-  if (!onTitle() || G.result || (P.c >= RINKAI) === rinkaiActive()) return;
+  if (!onTitle()) return;
+  const el=app.querySelector(".home");
+  el.classList.toggle("spring",season()==="spring");
+  if(el.dataset.season===season())return;
+  el.dataset.season=season();
   P = cardAt(G.i);
   app.querySelector(".home .eyebrow").textContent = eventHeadline();
   $("titleCourse").textContent = courses[P.c];
@@ -290,14 +298,14 @@ const admin = titleSettings({
   back: help,
   startLast: () => openJob(true),
   horseOverride,
-  rinkaiOverride,
-  setRinkaiOverride: (v) => {
-    setRinkaiOverride(v);
+  seasonOverride,
+  setSeasonOverride: (v) => {
+    pickSeason(v);
     refreshEventTitle();
   },
-  testTrains: (force = rinkaiOverride()) => G.list.map((program,i) => ({
+  testTrains: (force = seasonOverride()) => G.list.map((program,i) => ({
     race: G.r-G.i+i,
-    course: courses[rinkaiActive(Date.now(), force) ? eventCourse(G.r-G.i+i) : program.c],
+    course: courses[season(Date.now(),force)==="bay" ? eventCourse(G.r-G.i+i) : season(Date.now(),force)==="spring"&&grade(G.r-G.i+i)?TAKAO:program.c],
     trains: program.trains.map(x => ({n:x.n, name:names[x.id]}))
   })),
   startOrderTest,
@@ -313,6 +321,7 @@ function help() {
     "<h2>競電の遊び方</h2>" +
       musicSettings() +
       (record ? admin.markup(record) : "") +
+      "<p><b>新春特別開催　2027年1月1〜3日（日本時間）</b><br>通常戦は晴れ着の観客が迎える沿線。5戦ごとのG1は、高架のKO高尾を発着する5,200mの高尾周回。先頭が山頂を通ると初日の出。ラストチャンスは高尾上空のヘリ戦。</p>" +
       "<p><b>12月31日限定　湾岸シリーズ</b><br>2026年12月31日（日本時間）のギャンブルモードは5戦ごとに繰り返し。お台場、勝どき・晴海、豊洲、有明を順に2周ずつ走り、毎周1駅に停車する。</p>" +
       "<p><b>G1限定　臨海副都心</b><br>5・10・15R…は新橋SL広場前から東京ビッグサイト東4・5・6ホールまで片道4,600 m。橋上は単線、途中3駅のうち1駅に停車。東館信号場を抜けて10線のゴールへ。</p>" +
       "<p>通常は5レースごとにG1を開催。ファンファーレの後、3・2・1で発車。10編成が抽選で2列並走・前後5段に並び、2周を走る。駅間は2線。駅では4線に分かれ、毎周1駅で外側の待避線に停車。出走表の予想印は◎本命、○対抗、▲単穴、△連下。車番を選び、100円単位で購入。買わずに観戦もできる。</p><p>枠連は7・8番が橙枠、9・10番が桃枠。ボックスは選んだ全組合せ、フォーメーションは列ごとの組合せを購入する。オッズは投票で変動。</p><p>TOP5は5レース連続の優勝予想。発売は1・6・11R…。レース中は順位をタップで追従、もう一度で解除。視点メニューか数字キー1〜7で切替。7は決勝線の観客席。画面をドラッグして見回し、右上のボタンで向きを戻す。電券欄の◆は現在の順位で的中圏内の買い目。TOP5はここまでの優勝と現在の先頭で判定。欄の見出しで開閉できる。</p><small>すべて架空のゲーム内資金。換金不可。購入時・精算時にこのブラウザへ保存。実況音声は事前収録。音声制作　VOICEVOX Nemo（男声3）。</small>" +
@@ -321,6 +330,11 @@ function help() {
   dlg.scrollTop = 0;
 }
 function refreshHorseTitle() {
+  // Refresh an idle betting screen at midnight, keeping the card, marks and wallet.
+  if(!live && !initializing && !job && !G?.result && !dlg.open && $("sheet")) {
+    const next=cardAt(G.i);
+    if(P.c!==next.c||!!P.spring!==!!next.spring) paddock();
+  }
   refreshEventTitle();
   app
     .querySelector(".home:not(.seized)")
@@ -334,7 +348,7 @@ function home() {
     job = null;
     mission = null;
     app.innerHTML =
-      '<div class="home seized"><div class="hero"><h1>競電</h1><div class="word corrupt">KEIDEN</div>' +
+      '<div class="home seized' + (season()==="spring"?" spring":"") + '"><div class="hero"><h1>競電</h1><div class="word corrupt">KEIDEN</div>' +
       btn("ラスト", "returnLast", "lastButton") +
       "</div></div>";
     distort(true);
@@ -347,7 +361,7 @@ function home() {
   job = null;
   mission = null;
   P = cardAt(G.i);
-  app.innerHTML = `<div class="home${horseActive() ? " horse-title" : ""}"><header>${brand}${tools()}</header><div class="hero"><h1>競電</h1><div class="word">KEIDEN</div><div class="eyebrow">${eventHeadline()}</div>${btn("<span>" + "電券を買う" + ico('<path d="m5 5 7 7-7 7m8-14 7 7-7 7" stroke-width="3"/>') + "</span>", "open", "start")}${gate()}</div><footer><div class="flex"><i class="dot"></i><small>${G.result ? "RESULT" : "NEXT RACE"}</small><span class="race">${G.r}R</span><i class="divider"></i><span id="titleCourse">${courses[P.c]}</span></div><div class="flex"><small>BALANCE</small>所持金 <span class="race">${yen(G.money)}</span></div></footer></div>`;
+  app.innerHTML = `<div class="home${season()==="spring"?" spring":""}${horseActive() ? " horse-title" : ""}"><header>${brand}${tools()}</header><div class="hero"><div class="newYearSeal"><i>迎春</i><span>二〇二七</span></div><h1>競電</h1><div class="word">KEIDEN</div><div class="eyebrow">${eventHeadline()}</div>${btn("<span>" + "電券を買う" + ico('<path d="m5 5 7 7-7 7m8-14 7 7-7 7" stroke-width="3"/>') + "</span>", "open", "start")}${gate()}</div><footer><div class="flex"><i class="dot"></i><small>${G.result ? "RESULT" : "NEXT RACE"}</small><span class="race">${G.r}R</span><i class="divider"></i><span id="titleCourse">${courses[P.c]}</span></div><div class="flex"><small>BALANCE</small>所持金 <span class="race">${yen(G.money)}</span></div></footer></div>`;
 }
 dlg.addEventListener("close", () => {
   if (!live && !dlg.open && $("voiceCredit")) audio?.stopCommentary();
@@ -380,16 +394,17 @@ function loopCard(route) {
     '<ol>'+join(route.stations, s=>'<li>'+s+'</li>')+'</ol></div></section>';
 }
 function routeStrip() {
+  if(P.c===TAKAO) return '<ol class="mountRoute" aria-label="高尾周回の経路">'+landmarks.map(([,name,area])=>'<li><small>'+area+'</small><b>'+name+'</b></li>').join("")+'</ol>';
   if (circuitFor(P.c)) return loopCard(circuitFor(P.c));
   return '<ol class="bayLine" aria-label="臨海副都心の経路">' +
     join(itinerary, ([,name,kind]) =>
       '<li><small>'+kind+'</small><b>'+name+'</b></li>') + '</ol>';
 }
 function head() {
-  const bay = P.c >= RINKAI;
-  const trip = P.c === RINKAI ? "片道 " + length(P.c).toLocaleString("ja-JP") + " m" :
+  const bay = P.c >= RINKAI && !P.spring;
+  const trip = P.c===TAKAO?"5,200 m ／ 1周":P.c === RINKAI ? "片道 " + length(P.c).toLocaleString("ja-JP") + " m" :
     (length(P.c) * 2).toLocaleString("ja-JP") + " m ／ 2周";
-  return `<header><button class="homeLink" aria-label="タイトルへ戻る" data-act="home">${brand}</button><div class="flex"><span class="cash">${yen(G.money)}</span>${tools()}</div></header>${stored ? "" : "保存が無効。ブラウザの設定を確認してくれ。"}<main><div class="banner between${bay ? ' bayBanner' : ''}"><div>${bay ? '<strong class="bayDate">12.31　湾岸シリーズ　'+ (G.i+1) +'/5</strong>' : ''}<h2>第 ${G.r} R　${grade(G.r) ? "G1　" : ""}${courses[P.c]}</h2>${weather[P.w]}　線路 ${track[P.w]}　${trip}　10編成</div>${G.result ? "" : btn(G.bets.length || G.top.length ? "発車する ▸" : "観戦する ▸", "go", "primary")}</div>${bay && !G.result ? routeStrip() : ""}`;
+  return `<header><button class="homeLink" aria-label="タイトルへ戻る" data-act="home">${brand}</button><div class="flex"><span class="cash">${yen(G.money)}</span>${tools()}</div></header>${stored ? "" : "保存が無効。ブラウザの設定を確認してくれ。"}<main><div class="banner between${P.spring?' springBanner':bay ? ' bayBanner' : ''}"><div>${P.spring?'<strong class="bayDate">迎春 2027　／　新春特別開催</strong>':bay ? '<strong class="bayDate">12.31　湾岸シリーズ　'+ (G.i+1) +'/5</strong>' : ''}<h2>第 ${G.r} R　${grade(G.r) ? "G1　" : ""}${courses[P.c]}</h2>${weather[P.w]}　線路 ${track[P.w]}　${trip}　10編成</div>${G.result ? "" : btn(G.bets.length || G.top.length ? "発車する ▸" : "観戦する ▸", "go", "primary")}</div>${(bay||P.c===TAKAO) && !G.result ? routeStrip() : ""}`;
 }
 function num(n, fr = false) {
   let f = fr ? n : frame(n);
@@ -404,7 +419,7 @@ function paddock() {
   save();
   app.innerHTML =
     head() + testBadge() +
-    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>${P.c === RINKAI ? "指定停車駅" : "停車駅 ① ／ ②"}</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><button class="voiceDetails" aria-haspopup="dialog">${names[x.id]}</button></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${testGrid(P, currentTestOrder(), x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><div class="between markHead"><h3>電券マークシート</h3>${rescue ? btn("一発逆転", "rescue", "rescue") : ""}</div><div id="sheet"></div><div id="bought"></div></section></div></main>`;
+    `<div class="grid"><div><section class="panel"><div class="pad between"><strong>出走表</strong><small class="hide">編成をタップで詳細</small>${btn("3D 車両展示", "showCar 0")}</div><div class="scroll"><table><tr><th>印</th><th>車番</th><th class="left">編成名</th><th>単勝</th><th>人気</th><th>調子</th><th>前走</th><th>発車列</th><th>${P.laps === 1 ? "指定停車駅" : "停車駅 ① ／ ②"}</th></tr>${join(P.trains, (x) => `<tr data-act="info ${x.n}" style="cursor:pointer"><td class="gold">${"◎○▲△"[x.mark - 1] || ""}</td><td>${num(x.n)}</td><td class="left"><button class="voiceDetails" aria-haspopup="dialog">${names[x.id]}</button></td><td class="${x.pop < 4 ? "gold" : ""}">${odds(G, M, 0, x.n).toFixed(1)}</td><td>${x.pop}</td><td>${x.form}</td><td>${x.prev}着</td><td>${testGrid(P, currentTestOrder(), x.n).row + 1}列</td><td><small>${x.stop.map((i) => stations[P.c][i]).join(" ／ ")}</small></td></tr>`)}</table></div></section><div class="actions">${btn("全オッズ", "odds")}${btn("TOP5 番組", "program")}${btn("タイトル", "home")}</div></div><section class="panel pad"><div class="between markHead"><h3>電券マークシート</h3>${rescue ? btn("一発逆転", "rescue", "rescue") : ""}</div><div id="sheet"></div><div id="bought"></div></section></div></main>`;
   sheet();
   $("bought").innerHTML = slips();
 }
@@ -841,7 +856,8 @@ function challenge(step) {
 }
 function openJob(forceLast = false) {
   window.scrollTo(0, 0);
-  job = specialJob(assign(G, storage(), Math.floor(Math.random() * 0xffffffff), forceLast),rinkaiActive());
+  const rawJob=assign(G,storage(),Math.floor(Math.random()*0xffffffff),forceLast);
+  job = season()==="spring"?springJob(rawJob):specialJob(rawJob,season()==="bay");
   setMenu("paddock", !!job.last);
   distort(!!job.last);
   save();
@@ -857,7 +873,7 @@ function openJob(forceLast = false) {
     job.r +
     "R　" +
     courses[P.c] +
-    (P.air ? ' <span class="lastGrade">G1 ／ 20往復</span>' : job.last
+    (P.air && !P.spring ? ' <span class="lastGrade">G1 ／ 20往復</span>' : job.last
       ? ' <span class="lastGrade">G1 ／ 20周</span>'
       : grade(job.r)
         ? "　G1"
@@ -865,7 +881,7 @@ function openJob(forceLast = false) {
     "</h2></div>" +
     btn("発車する ▸", "go", "primary") +
     "</div>" +
-    contractUI(job, yen, num, btn) +
+    (P.c===TAKAO?routeStrip():"")+contractUI(job, yen, num, btn) +
     '<div class="actions">' +
     btn("タイトル", "home") +
     "</div></main>";
@@ -948,7 +964,7 @@ function darkShare() {
           (terminus ? "終点を共有" : "ゲームオーバーを共有") +
           '</h2><img class="preview" alt="' +
           (terminus
-            ? "終点　六翼の運転士と虹色の立体文字"
+            ? (lossImage.newYear?"Happy New Year 2027　振袖の運転士":"終点　六翼の運転士と虹色の立体文字")
             : lossImage.name.includes("idol")
               ? "ポーズ2　" + verdict
               : "GAME OVER") +
@@ -1105,6 +1121,7 @@ function shoot() {
   if (selected === hit.n) selected = 0;
   if (hit.n === job.client) {
     let cost = -bill(G, job, false);
+    if(G.assignment)G.assignment.charged=job.charged;
     save();
     if (G.money <= 0) return lose("client");
     toast("依頼車に命中　−" + yen(cost));
@@ -1174,7 +1191,7 @@ function lose(type) {
       }
     };
     if (cut.last || cut.remaining === 0) {
-      cut.song = audio?.prepareSong();
+      cut.song = audio?.prepareSong(!!mission.flight?.takao);
       cut.pictures = preparePictures();
     }
     cut.tracks = audio?.prepareEnding(cut.line);
@@ -1232,7 +1249,7 @@ function preparePictures() {
     "IMG_5482.jpeg",
     "IMG_5484.jpeg",
     "IMG_5485.jpeg",
-    "terminus-angel.jpeg",
+    mission?.flight?.takao ? "ny-angel.webp":"terminus-angel.jpeg",
   ].map((file) => {
     const image = new Image();
     image.src = "./" + file;
@@ -1295,7 +1312,8 @@ async function endWorld() {
 }
 async function finishIdol(cut) {
   // Preserve the race variant through release(), including a midnight finish.
-  const bay = mission?.flight ? bayStills() : null;
+  const newYear=!!mission?.flight?.takao;
+  const bay = mission?.flight ? bayStills(newYear) : null;
   const race = job.r;
   release();
   S = null;
@@ -1311,21 +1329,22 @@ async function finishIdol(cut) {
   } else await playEpilogue(app, audio, cut);
   if (cut.last || cut.remaining === 0) {
     const poster = await spectacle(app, audio, {
-      pictures: cut.pictures,
+      pictures: cut.pictures,newYear,
       line: memories[cut.line],
       voice: cut.last ? await cut.tracks?.line : null,
       stillOnly: !cut.last,
     });
     try {
       lossImage = makeShareImage(poster, "terminus", race);
+      if(newYear&&lossImage)lossImage.newYear=true;
     } catch {
       // A browser may block canvas export for files launched without a server.
       lossImage = null;
     }
-    lossText += "　これが正規のエンディングです";
-    await playCredits(app, audio, cut.song ?? audio?.prepareSong(), bay);
+    lossText += (newYear?"　Happy New Year 2027":"")+"　これが正規のエンディングです";
+    await playCredits(app, audio, cut.song ?? audio?.prepareSong(newYear), bay);
     app.innerHTML =
-      '<div class="terminus"><div><h2>終　点</h2><p>引き続きの賭博は、できません</p></div>' +
+      '<div class="terminus"><div>'+(newYear?'<h2 class="nyEnd">Happy New Year<br>2027</h2>':'<h2>終　点</h2>')+'<p>引き続きの賭博は、できません</p></div>' +
       btn("共有", "darkshare") +
       "</div>";
     return;
@@ -1344,7 +1363,7 @@ function idolScene(cut, sceneState, acc) {
     cut.previous = null;
     return;
   }
-  const t = advance(cut, performance.now(), mission.flight ? bookTimes : undefined);
+  const t = advance(cut, performance.now(), mission.flight && !mission.flight.takao ? bookTimes : undefined);
   if (t >= finale.end) {
     void finishIdol(cut);
     return;
@@ -1386,7 +1405,7 @@ function idolScene(cut, sceneState, acc) {
         { duration: 330 },
       );
   }
-  if (mission.flight && t >= finale.rush) {
+  if (mission.flight && !mission.flight.takao && t >= finale.rush) {
     const host = $("horror");
     cut.spray ??= sprayLens(host);
     cut.spray(t, cut.reduced);
@@ -1421,14 +1440,14 @@ async function prepareStart() {
     const [buffer, models] = await Promise.all([
       audio?.prepare(grand, P.trains, !!job?.last),
       job ? loadDrivers() : null,
-      P.air ? audio?.prepareAir() : null,
+      P.air ? audio?.prepareAir(P.c===TAKAO) : null,
     ]);
     if (!button.isConnected || source !== job) return;
     if (job) {
       mission = {
         models,
         last: !!job.last,
-        flight: P.air ? flightState() : null,
+        flight: P.air ? {...flightState(),takao:P.c===TAKAO} : null,
         idol: job.idol,
         client: job.client,
         hidden: false,
@@ -1458,7 +1477,7 @@ async function prepareStart() {
         },
       };
       try {
-        depart(P.air ? G.assignment : job, storage());
+        depart(G.assignment ?? job, storage());
       } catch {
         stored = false;
       }
@@ -1615,7 +1634,7 @@ function start(buffer, grand) {
       if (!shot) {
         if (!sign.dataset.train) {
           sign.dataset.train = "heli";
-          sign.textContent = "H-31　新橋 SL 広場前";
+          sign.textContent = P.c===TAKAO?"H-01　KO高尾上空":"H-31　新橋 SL 広場前";
         }
       } else if (sign.dataset.train !== String(shot.x.n)) {
         sign.dataset.train = shot.x.n;
@@ -1712,7 +1731,7 @@ function start(buffer, grand) {
             : btn(row, "follow " + y.n, selected === y.n ? "on" : "");
         });
       $("metrics").innerHTML =
-        (circuitFor(P.c) ? '<b class="bayLocator">'+circuitPlace(circuitFor(P.c), x.d)+'</b><br>' : '') +
+        (P.c===TAKAO ? '<b class="bayLocator">'+mountPlace(x.d)+'</b><br>':circuitFor(P.c) ? '<b class="bayLocator">'+circuitPlace(circuitFor(P.c), x.d)+'</b><br>' : '') +
         (P.c === RINKAI ? '<b class="bayLocator">' + locationName(P.air?x.s:x.d) + '</b><br>' :
           "LAP " + Math.max(1, Math.min(laps, 1 + Math.floor(a.d / length(P.c)))) + " / " + laps) +
         "　残り " +
@@ -1724,7 +1743,7 @@ function start(buffer, grand) {
         " ・ " +
         (x.end ? "入線" : x.state) +
         "<br><small>" +
-        (P.air ? (x.dir>0?"東ホール行":"新橋行")+"　"+(Math.floor(x.leg/2)+1)+"/20往復" : x.express
+        (P.air && P.c===TAKAO?"高尾周回　全駅通過":P.air ? (x.dir>0?"東ホール行":"新橋行")+"　"+(Math.floor(x.leg/2)+1)+"/20往復" : x.express
           ? "全駅通過"
           : x.lap < laps
             ? "次の停車　" + stations[P.c][x.stop[x.lap]]
@@ -1804,7 +1823,8 @@ function finish(natural = false) {
     return;
   }
   settle(G, M, S.rank(), {testTop5: !!orderTest});
-  if (P.c >= RINKAI) G.list[G.i].bayCourse = P.c;
+  if(P.spring) G.list[G.i].ranSpring=true;
+  else if (P.c >= RINKAI) G.list[G.i].bayCourse = P.c;
   save();
   release();
   const jackpot = isJackpot(G.result.paid);
@@ -1919,6 +1939,7 @@ document.addEventListener("click", async (e) => {
     case "rate":
       if (job && !job.locked && [5, 10, 20, 30].includes(i)) {
         job.rate = i;
+        if(G.assignment)G.assignment.rate=i;
         save();
         openJob();
       }
@@ -2002,7 +2023,7 @@ document.addEventListener("click", async (e) => {
     case "help":
       if (job) {
         modal(
-          (job.p.air ? airRules : job.last
+          (job.p.air && job.p.spring?takaoRules:job.p.air ? airRules : job.last
             ? `<h2>LAST CHANS( ◠‿◠ )</h2><p>20周制。♥ は時速${lastSpeedKmh}kmで走り続け、入線すると次の依頼に移ります。約3周後から観客が暴走します。観客の攻撃を受けると2秒間発射不能、暴走観客は照準で選んで吹き飛ばせます。バレバレメーターは0固定。依頼車に命中すると、収集したメッセージを含む競電の全記録が消えます。</p>`
             : "<h2>暗殺モード</h2><p>依頼者の単勝券を的中させよう。車番を確認し、報酬割合を選んで発車。払戻金から報酬が入る。不的中の場合は購入額に応じた賠償となる。</p><p>ゴール観客席からドラッグで照準を動かす。「構える」でレンズをのぞき、＋／−でズーム。発車後に「発射」で照準に重なる編成だけが脱落する。♥の編成に命中すると両モードの所持金と記録を消去。襲撃回数と見たメッセージの番号だけが残る。バレバレメーターが100％になるとゲーム終了。「隠れる」でメーターを下げよう。</p>") +
             musicSettings() +

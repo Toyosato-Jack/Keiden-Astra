@@ -9,7 +9,7 @@ const dark = 0x111924,
   glass = 0x124760,
   skin = 0xf6b492;
 // Bake rigid parts into one draw per material class, leaving articulated joints separate.
-function kit() {
+export function kit() {
   const groups = [[], []],
     root = new T.Group();
   function add(g, p, s, color, r = [0, 0, 0], lit = false) {

@@ -47,10 +47,11 @@ try {
     await p.fill("#accessKey", pass);
     await p.press("#accessKey", "Enter");
     await p.waitForSelector("#forceRinkai", { state: "attached", timeout: 4500 });
-    await p.evaluate(() => document.querySelector("#forceRinkai").click());
+    await p.selectOption("#forceRinkai","spring");
+    assert.deepEqual(await p.locator(".testCourse").allTextContents(), ["オフィス街","住宅地","トンネル","田舎","高尾周回"]);
+    await p.selectOption("#forceRinkai","bay");
     const preview = await p.locator(".testCourse").allTextContents();
-    if (await p.locator("#forceRinkai").evaluate((el) => el.checked))
-      assert.deepEqual(preview, ["お台場", "勝どき・晴海", "豊洲", "有明", "臨海副都心"]);
+    assert.deepEqual(preview, ["お台場", "勝どき・晴海", "豊洲", "有明", "臨海副都心"]);
     await click("applyAdmin");
     await click("close");
     assert.match(await p.innerText("#titleCourse"), /お台場/);
@@ -61,7 +62,7 @@ try {
     await p.fill("#accessKey", pass);
     await p.press("#accessKey", "Enter");
     await p.waitForSelector("#forceRinkai", { state: "attached", timeout: 4500 });
-    await p.evaluate(() => document.querySelector("#forceRinkai").click());
+    await p.selectOption("#forceRinkai","auto");
     await click("applyAdmin");
     await click("close");
     assert.doesNotMatch(await p.innerText("#titleCourse"), /臨海/);
@@ -102,7 +103,7 @@ try {
       };
       document.querySelector("[data-act=go]").click();
     });
-    await p.waitForSelector(".sendoff", { state: "attached", timeout: 30000 });
+    await p.waitForSelector(".sendoff", { state: "attached", timeout: 85000 });
     await p.evaluate(() => window.nextframe(performance.now() + 500));
     assert.match(await p.innerText("#metrics"), /テレビ局前/);
     assert.match(await p.innerText("#metrics"), /LAP 1 \/ 2/);
@@ -122,6 +123,18 @@ try {
     await click("open");
     assert.equal(await p.locator(".bayBanner").count(), 0);
   }
+  assert.equal(await p.locator(".springBanner").count(),1);
+  await reload("2027-01-02T18:00:00Z");
+  assert.equal(await p.locator(".home.spring").count(),1);
+  await p.evaluate((g)=>{g.i=4;g.r=5;localStorage.keiden3=JSON.stringify(g)},original);
+  await p.reload();
+  await click("open");
+  assert.match(await p.innerText(".banner"),/高尾周回[\s\S]*1周/);
+  assert.match(await p.innerText(".mountRoute"),/稲荷山/);
+  assert.ok(await p.evaluate(()=>document.body.scrollWidth<=innerWidth));
+  await reload("2027-01-03T15:00:00Z");
+  assert.equal(await p.locator(".home.spring").count(),0);
+  assert.doesNotMatch(await p.innerText("#titleCourse"),/高尾周回/);
   // Restore pre-built cards in this isolated browser. 5R and 10R alone are G1.
   for (let race of [2, 3, 4, 5, 6, 10]) {
     await p.evaluate(

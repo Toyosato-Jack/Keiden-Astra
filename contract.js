@@ -1,4 +1,4 @@
-import { rules } from "./air-hud.js";
+import { rules, takaoRules } from "./air-hud.js";
 import {
   lastSpeedKmh,
   program,
@@ -77,7 +77,7 @@ export function contractUI(job, fmt, num, btn) {
   return `<section class="brief panel pad"><div class="between"><strong class="scarlet corrupt">暗殺モード</strong><small>依頼 #${job.r}</small></div>
  <h2>依頼者の電券　単勝 ${num(job.client)} ${names[job.p.trains[job.client - 1].id]}</h2><p>依頼者が ${job.last ? "5000兆円" : fmt(job.stake)} を購入済み。あなたの資金からの購入はありません。</p>
  ${
-   job.p.air ? rules : job.last
+   job.p.air && job.p.spring ? takaoRules : job.p.air ? rules : job.last
      ? `<div class="finalRules"><b>G1　／　20周</b><p>♥ は時速${lastSpeedKmh}kmで走行。バレバレメーターは0固定。♥ の入線で次の依頼へ。</p><p>依頼車に命中すると、集めたメッセージを含む競電の全記録が消えます。</p></div>`
      : `<div class="between"><b>報酬割合</b><div class="rate">${[5, 10, 20, 30].map((r) => btn(r + "%", "rate " + r, r === job.rate ? "on" : "", job.locked)).join("")}</div></div>
  <div class="terms"><div>的中報酬<strong class="gold">＋${fmt(q.bonus)}</strong></div><div>失敗時の賠償<strong class="scarlet">−${fmt(q.fine)}</strong></div></div>

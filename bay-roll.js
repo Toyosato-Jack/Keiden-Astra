@@ -14,6 +14,7 @@ export const bayRoll = [
 ];
 
 export function plateCrop(w, h, [, , tile, fx, fy], aspect) {
+  if(tile<0){const a=Math.min(w,h*aspect),b=a/aspect;return [(w-a)*fx,(h-b)*fy,a,b];}
   const x = w / 2,
     y = h / 2;
   const width = Math.min(x - 12, (y - 12) * aspect);
@@ -28,15 +29,24 @@ export function plateCrop(w, h, [, , tile, fx, fy], aspect) {
 }
 
 // Start loading during the prelude. No traffic for the ordinary ending.
-export function bayStills() {
-  return new Map(
-    [coast, hall].map((file) => {
+const snow="./ny-stills.webp";
+export const mountRoll = [
+  [0,snow,0,.30,.48],[33,snow,1,.52,.49],[66,snow,2,.37,.46],[98,"./ny-cover.webp",-1,.75,.52],
+  [132,snow,3,.66,.50],[160,"./ny-angel.webp",-1,.5,.27]
+];
+export function bayStills(newYear=false) {
+  const timeline=newYear?mountRoll:bayRoll;
+  const images=new Map(
+    [...new Set(timeline.map(s=>s[1]))].map((file) => {
       const img = new Image();
       img.decoding = "async";
       img.src = file;
       return [file, img];
     }),
   );
+  images.timeline=timeline;
+  images.newYear=newYear;
+  return images;
 }
 
 export function bayCinema(film, stills) {
@@ -52,7 +62,8 @@ export function bayCinema(film, stills) {
   observer.observe(film);
   function paint(i, t) {
     if (i < 0) return;
-    const shot = bayRoll[i];
+    const timeline=stills.timeline||bayRoll;
+    const shot = timeline[i];
     if (i !== previous || dirty) {
       const img = stills.get(shot[1]);
       if (!img.naturalWidth) return;
@@ -76,7 +87,7 @@ export function bayCinema(film, stills) {
     }
     // A gentle push into a still photo, clocked with the lyrics and pauses.
     if (!reduce) {
-      const u = (t - shot[0]) / ((bayRoll[i + 1]?.[0] ?? 174) - shot[0]);
+      const u = (t - shot[0]) / ((timeline[i + 1]?.[0] ?? 174) - shot[0]);
       canvas.style.transform = "scale(" + (1 + 0.055 * (i % 2 ? 1 - u : u)) + ")";
     }
   }
